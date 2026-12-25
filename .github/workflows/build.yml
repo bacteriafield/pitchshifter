@@ -99,6 +99,8 @@ jobs:
           cmake --install build --prefix "$dir"
           # Qt's plugins and QML modules, then every DLL that they and the programs need
           windeployqt6 --no-translations --qmldir src/gui/view "$dir/bin/pitchshifter-gui.exe"
+          # MSYS2's Qt looks for QML modules in ../share/qt6/qml; windeployqt puts them in qml/
+          printf '[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\n' > "$dir/bin/qt.conf"
           find "$dir/bin" \( -name '*.exe' -o -name '*.dll' \) -exec ldd {} + | awk '/\/ucrt64\// {print $3}' | sort -u | xargs -r cp -t "$dir/bin"
           zip -r "$dir.zip" "$dir"
 
@@ -115,7 +117,18 @@ jobs:
           $p = Start-Process $exe -PassThru -NoNewWindow -RedirectStandardInput empty.txt
           Start-Sleep 10
           if ($p.HasExited) { throw 'the front panel did not open' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $shot.Save("$PWD\panel.png")
           Stop-Process -Name pitchshifter-gui, PitchShifter -Force
+
+      # To see how the panel looks on Windows; release.yml leaves it out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-screenshot
+          path: panel.png
 
       - uses: actions/upload-artifact@v7
         with:

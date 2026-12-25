@@ -32,6 +32,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: '{linux,macos,windows}-{x86_64,arm64}'   # the packages, not the screenshot
           merge-multiple: true
 
       - name: Check version
