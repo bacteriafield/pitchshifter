@@ -33,12 +33,14 @@ set(CORE_DIR ${SRC_DIR}/core)
 ##
 ##   src/core   PitchShifterCore   engine, effects, presets, PortAudio driver
 ##   src/cli    PitchShifter       command-line program
+##   src/qml    pitchshifter-qml   the front panel, in QML
 ##   src/gui    pcore.so           the engine as a Lua module, + pitchshifter-gui
 ##
 #############################################################################
 
 option(ENABLE_QT   "Build the Qt object helpers (src/core/object.cpp)" ON)
 option(BUILD_CLI   "Build the PitchShifter command-line program" ON)
+option(BUILD_QML   "Build the QML front panel (needs Qt 6 Quick)" ON)
 option(BUILD_GUI   "Build the Lua/IUP front panel (needs Lua 5.4 headers)" ON)
 option(BUILD_TESTS "Register the ctest checks" ON)
 option(OPEN_GUI_AFTER_BUILD "Open the front panel at the end of every build" ON)
@@ -128,6 +130,11 @@ endif()
 
 if(BUILD_CLI)
     add_subdirectory(src/cli)
+endif()
+
+# First, so that a build ends by opening this panel and not the Lua one
+if(BUILD_QML)
+    add_subdirectory(src/qml)
 endif()
 
 if(BUILD_GUI)

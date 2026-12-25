@@ -114,14 +114,16 @@ if(LUA_EXECUTABLE AND NOT WIN32)
         set(RUN_GUI_IN_ALL ALL)
     endif()
 
-    add_custom_target(run-gui ${RUN_GUI_IN_ALL}
-        COMMAND ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/pitchshifter-gui || true
-        DEPENDS pcore
-        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-        USES_TERMINAL
-    )
-    if(TARGET PitchShifter)
-        add_dependencies(run-gui PitchShifter)   # a failed compile opens nothing
+    if(NOT TARGET run-gui)   # the QML panel has it when that is built
+        add_custom_target(run-gui ${RUN_GUI_IN_ALL}
+            COMMAND ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/pitchshifter-gui || true
+            DEPENDS pcore
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            USES_TERMINAL
+        )
+        if(TARGET PitchShifter)
+            add_dependencies(run-gui PitchShifter)   # a failed compile opens nothing
+        endif()
     endif()
 endif()
 
