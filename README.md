@@ -80,6 +80,12 @@ cmake -S . -B build && cmake --build build && sudo cmake --install build
 
 A build ends by opening the front panel and returns when you close it (`-DOPEN_GUI_AFTER_BUILD=OFF` to skip). `PitchShifter` opens the panel too; `PitchShifter --cli` gives the text prompt, which is also what you get when the panel can't start.
 
+### Presets
+
+**STORE** (or `save <name>` at the prompt) keeps the current sound in one of 40 user presets. They live in `~/.local/share/pitchshifter/presets.txt` (`~/Library/Application Support/PitchShifter` on macOS, `%APPDATA%\PitchShifter` on Windows; `PITCHSHIFTER_DATA` picks another folder). A `presets.txt` from an older version, in the current directory, is read until the first save.
+
+Each preset can give the expression pedal up to three parameters, with a minimum and a maximum for each: the EXPR row of the panel.
+
 ## How to contributing
 Pull request are ever welcome. For major changes, please open an issue to discuss your proposal and what you'd like to change.
 
