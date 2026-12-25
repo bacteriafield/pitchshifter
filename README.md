@@ -80,6 +80,20 @@ cmake -S . -B build && cmake --build build && sudo cmake --install build
 
 A build ends by opening the front panel and returns when you close it (`-DOPEN_GUI_AFTER_BUILD=OFF` to skip). `PitchShifter` opens the panel too; `PitchShifter --cli` gives the text prompt, which is also what you get when the panel can't start.
 
+### Audio interfaces and recording
+
+On the panel, **AUDIO** chooses the input, the output and the recording format, and **REC** starts and stops a recording of what you hear, effects included. At the prompt:
+
+```
+devices             list audio interfaces, * marks the ones in use
+input <id>          take the input from that interface, or 'default'
+output <id>         play through that interface, or 'default'
+record [format]     wav (24-bit), wav16, wav32f, aiff (24-bit) or aiff16
+stop                finish the recording
+```
+
+Recordings go to `data/songs/` under the directory the program runs from, named after the date and time. The folders and file extensions are defined in `src/core/helpers/filesystem.h`.
+
 ## How to contributing
 Pull request are ever welcome. For major changes, please open an issue to discuss your proposal and what you'd like to change.
 
