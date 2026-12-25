@@ -57,6 +57,7 @@ namespace PCore {
             std::vector<const float*> inPtrs_;
             std::vector<float*> outPtrs_;
 
+            std::atomic<float> inputPeak_{0.0f};
             std::atomic<uint64_t> xruns_{0};
             std::atomic<double> cpuLoad_{0.0};
             uint64_t frameCounter_ = 0;
@@ -79,6 +80,9 @@ namespace PCore {
             bool startRecording(const AudioFormat& format, std::string* err) {
                 return recorder_.start(format, sampleRate_, outChans_, err);
             }
+
+            // The loudest input sample since the last call, before any gain
+            float takeInputPeak() { return inputPeak_.exchange(0.0f, std::memory_order_relaxed); }
 
             // Diagnostics
             double cpuLoad() const { return cpuLoad_; }
