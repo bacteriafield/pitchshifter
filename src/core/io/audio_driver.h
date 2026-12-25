@@ -39,6 +39,7 @@ namespace IO {
         int id = -1;
         std::string name;
         HostApi api = HostApi::Unknown;
+        std::string apiName;      // as the driver spells it, e.g. "ALSA", "Windows WASAPI"
         int maxInputChannels = 0;
         int maxOutputChannels = 0;
         double defaultSampleRate = 44100.0;
@@ -81,6 +82,15 @@ namespace IO {
             virtual bool start(std::string* err) = 0;
             virtual void stop() = 0;
             virtual void shutdown() = 0;
+
+            // Move a running stream to other devices (-1 => default). If they don't
+            // open, the previous ones are started again and this returns false.
+            virtual bool selectDevices(int inputId, int outputId, std::string* err) = 0;
+            virtual bool running() const = 0;
+
+            // The devices in use, -1 when the stream is closed
+            virtual int inputDeviceId() const = 0;
+            virtual int outputDeviceId() const = 0;
 
             // Metrics
             virtual double inputLatencySec() const = 0;

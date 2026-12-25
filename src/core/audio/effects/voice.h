@@ -52,6 +52,9 @@ namespace PCore {
 
         static const char* typeName(int type);
 
+        // What setType() leaves "drive", "level" and "tone" at
+        static float typeDefault(int type, const std::string& param);
+
         explicit Voice(int sampleRate);
         virtual ~Voice() = default;
 

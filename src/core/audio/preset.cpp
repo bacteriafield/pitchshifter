@@ -25,14 +25,17 @@
 
 #include "preset.h"
 #include "vocal_chain.h"
+#include "../helpers/filesystem.h"
 
-#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
-#include <istream>
+#include <limits>
+#include <locale>
 #include <ostream>
+#include <sstream>
 
 namespace PCore {
 
@@ -50,6 +53,7 @@ namespace PCore {
             { "eq.band0", 0.0f }, { "eq.band1", 0.0f }, { "eq.band2", 0.0f }, { "eq.band3", 0.0f },
             { "eq.band4", 0.0f }, { "eq.band5", 0.0f }, { "eq.band6", 0.0f }, { "eq.band7", 0.0f },
             { "eq.band8", 0.0f }, { "eq.band9", 0.0f },
+            { "eq.peak_db", 0.0f }, { "eq.peak_hz", 1000.0f },
 
             { "gate.on", 0.0f }, { "gate.threshold", -60.0f },
             { "gate.attack", 1.0f }, { "gate.release", 80.0f },
@@ -59,8 +63,13 @@ namespace PCore {
             { "delay.on", 0.0f }, { "delay.type", 0.0f }, { "delay.time_ms", 350.0f },
             { "delay.feedback", 0.3f }, { "delay.mix", 0.3f },
 
-            { "reverb.on", 0.0f }, { "reverb.decay", 0.5f },
-            { "reverb.mix", 0.25f }, { "reverb.time_s", 0.08f },
+            { "reverb.on", 0.0f }, { "reverb.type", 0.0f }, { "reverb.decay", 0.35f },
+            { "reverb.damping", 0.4f }, { "reverb.mix", 0.25f },
+
+            // Out of the box the pedal is a volume pedal (see VocalChain::PedalTarget)
+            { "expr.p1", 1.0f }, { "expr.min1", 0.0f }, { "expr.max1", 1.0f },
+            { "expr.p2", 0.0f }, { "expr.min2", 0.0f }, { "expr.max2", 1.0f },
+            { "expr.p3", 0.0f }, { "expr.min3", 0.0f }, { "expr.max3", 1.0f },
         };
         return d;
     }
@@ -99,7 +108,7 @@ namespace PCore {
             { "Vocal Plate", {
                 { "comp.on", 1 },
                 { "eq.on", 1 }, { "eq.band0", -3 }, { "eq.band9", 3 },
-                { "reverb.on", 1 }, { "reverb.decay", 0.7f }, { "reverb.time_s", 0.12f }, { "reverb.mix", 0.35f },
+                { "reverb.on", 1 }, { "reverb.type", Reverb::Plate }, { "reverb.decay", 0.5f }, { "reverb.mix", 0.35f },
             } },
             { "Wizard", {
                 { "voice.on", 1 }, { "voice.type", Voice::Wizard },
@@ -118,7 +127,7 @@ namespace PCore {
             } },
             { "Karaoke Delay", {
                 { "comp.on", 1 }, { "comp.threshold", -22 }, { "comp.makeup", 4 },
-                { "eq.on", 1 }, { "eq.band5", 2 },
+                { "eq.on", 1 }, { "eq.peak_db", 2 },
                 { "delay.on", 1 }, { "delay.time_ms", 320 }, { "delay.feedback", 0.3f }, { "delay.mix", 0.25f },
                 { "reverb.on", 1 }, { "reverb.decay", 0.6f }, { "reverb.mix", 0.3f },
             } },
@@ -202,10 +211,13 @@ namespace PCore {
             const std::string key = trim(line.substr(0, eq));
             const std::string val = trim(line.substr(eq + 1));
 
-            char* end = nullptr;
-            errno = 0;
-            const float v = std::strtof(val.c_str(), &end);
-            if (key.empty() || val.empty() || *end != '\0' || errno == ERANGE || !std::isfinite(v))
+            // Not strtof: it follows the system's language, and where the decimal
+            // separator is a comma it stops at the point in "0.35".
+            float v = 0.0f;
+            std::istringstream number(val);
+            number.imbue(std::locale::classic());
+            number >> v;
+            if (key.empty() || number.fail() || !number.eof() || !std::isfinite(v))
                 return fail(err, lineNo, "expected key=<number>");
 
             out.back().values[key] = v;
@@ -214,12 +226,49 @@ namespace PCore {
     }
 
     void PresetBank::write(std::ostream& out, const std::vector<Preset>& presets) {
+        const std::locale previous = out.imbue(std::locale::classic());
+        const auto precision = out.precision(std::numeric_limits<float>::max_digits10);
         out << "# PitchShifter user presets\n";
         for (const Preset& p : presets) {
             out << "\n[" << p.name << "]\n";
             for (const auto& kv : p.values)
                 out << kv.first << '=' << kv.second << '\n';
         }
+        out.precision(precision);
+        out.imbue(previous);
+    }
+
+    static std::string environment(const char* name) {
+        const char* v = std::getenv(name);
+        return v ? v : "";
+    }
+
+    std::string PresetBank::userFile() {
+        namespace fs = std::filesystem;
+        fs::path dir;
+        if (const std::string chosen = environment("PITCHSHIFTER_DATA"); !chosen.empty())
+            dir = chosen;
+#if defined(_WIN32)
+        else if (const std::string appData = environment("APPDATA"); !appData.empty())
+            dir = fs::path(appData) / "PitchShifter";
+#elif defined(__APPLE__)
+        else if (const std::string home = environment("HOME"); !home.empty())
+            dir = fs::path(home) / "Library/Application Support/PitchShifter";
+#else
+        else if (const std::string data = environment("XDG_DATA_HOME"); !data.empty())
+            dir = fs::path(data) / "pitchshifter";
+        else if (const std::string home = environment("HOME"); !home.empty())
+            dir = fs::path(home) / ".local/share/pitchshifter";
+#endif
+        return (dir / USER_PRESETS_FILE).string();
+    }
+
+    bool PresetBank::loadUser(std::string* err) {
+        // Older versions kept the file in whatever directory they ran from
+        std::error_code ignored;
+        for (const std::string& file : { userFile(), std::string(USER_PRESETS_FILE) })
+            if (std::filesystem::exists(file, ignored)) return load(file, err);
+        return true;
     }
 
     bool PresetBank::load(const std::string& file, std::string* err) {
@@ -229,8 +278,14 @@ namespace PCore {
             return false;
         }
 
+        // The next save would replace a file we can't read, so keep a copy of it
+        const auto keepCopy = [&] {
+            std::error_code ignored;
+            std::filesystem::copy_file(file, file + ".bad", std::filesystem::copy_options::overwrite_existing, ignored);
+        };
+
         std::vector<Preset> parsed;
-        if (!parse(f, parsed, err)) return false;
+        if (!parse(f, parsed, err)) { keepCopy(); return false; }
 
         // All or nothing: a bad file leaves the current user presets alone.
         std::vector<Preset> previous;
@@ -238,6 +293,7 @@ namespace PCore {
         for (const Preset& p : parsed) {
             if (!store(p, err)) {
                 user_.swap(previous);
+                keepCopy();
                 return false;
             }
         }
@@ -248,6 +304,9 @@ namespace PCore {
         // Write beside the target and rename over it, so a crash mid-write
         // can't destroy the presets that were already there.
         const std::string tmp = file + ".tmp";
+        const std::filesystem::path folder = std::filesystem::path(file).parent_path();
+        std::error_code ignored;   // if this fails, so does opening the file below
+        if (!folder.empty()) std::filesystem::create_directories(folder, ignored);
         {
             std::ofstream f(tmp, std::ios::trunc);
             if (!f) {

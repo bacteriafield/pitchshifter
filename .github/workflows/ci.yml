@@ -26,12 +26,6 @@ jobs:
       - name: Shell scripts
         run: shellcheck -S error install.sh build.sh pkg/*.sh tests/*.sh
 
-      - name: Lua syntax
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y lua5.4
-          find src tests -name '*.lua' -exec luac5.4 -p {} +
-
       - name: Package manifests render and parse
         run: |
           for f in pitchshifter-linux-x86_64.tar.gz pitchshifter-macos-arm64.tar.gz pitchshifter-windows-x86_64.zip; do

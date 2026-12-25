@@ -39,8 +39,9 @@ namespace PCore {
     //
     // Walk the delay line at a different speed than it is written: backwards
     // lowers the pitch, forwards raises it. Two taps half a grain apart are
-    // windowed with sin and cos so each one's wrap-around discontinuity lands
-    // where its own window is zero; sin^2 + cos^2 == 1 keeps the power flat.
+    // windowed with sin^2 and cos^2 so each one's wrap-around discontinuity lands
+    // where its own window is zero. The windows add up to 1, so with no shift the
+    // two taps are the input again -- a Whammy with the pedal down is clean.
     //
     // No FFT, no latency -- one sample in, one sample out.
     //

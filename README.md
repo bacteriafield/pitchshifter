@@ -16,7 +16,7 @@
 
 ## Installation
 
-The installers download the latest [release](https://github.com/bacteriafield/pitchshifter/releases) build and its runtime dependencies (PortAudio, GTK 3).
+The installers download the latest [release](https://github.com/bacteriafield/pitchshifter/releases) build and its runtime dependencies (PortAudio, Qt 6).
 
 **Linux (x86_64) / macOS (Apple Silicon)** — apt, dnf, pacman, zypper or Homebrew
 
@@ -70,15 +70,37 @@ choco install pitchshifter
 scoop bucket add bacteriafield https://github.com/bacteriafield/scoop-bucket; scoop install pitchshifter
 ```
 
-Every release carries the front panel and its copy of [IUP](https://www.tecgraf.puc-rio.br/iup/), so `PitchShifter` opens it right after installing.
-
-**From source** (C++17 compiler, CMake, pkg-config, PortAudio, Lua 5.4 headers for the GUI, and IUP for Lua 5.4 to open it)
+**From source** (C++17 compiler, CMake, pkg-config, PortAudio, and Qt 6 Quick for the front panel: `qt6-qtdeclarative-devel` on Fedora, `qt6-declarative-dev` on Debian and Ubuntu)
 
 ```bash
 cmake -S . -B build && cmake --build build && sudo cmake --install build
 ```
 
 A build ends by opening the front panel and returns when you close it (`-DOPEN_GUI_AFTER_BUILD=OFF` to skip). `PitchShifter` opens the panel too; `PitchShifter --cli` gives the text prompt, which is also what you get when the panel can't start.
+
+### Audio interfaces and recording
+
+Above the panel, **Audio…** chooses the input, the output and the recording format, and **REC** starts and stops a recording of what you hear, effects included. At the prompt:
+
+```
+devices             list audio interfaces, * marks the ones in use
+input <id>          take the input from that interface, or 'default'
+output <id>         play through that interface, or 'default'
+record [format]     wav (24-bit), wav16, wav32f, aiff (24-bit) or aiff16
+stop                finish the recording
+```
+
+Recordings go to `data/songs/` under the directory the program runs from, named after the date and time. The folders and file extensions are defined in `src/core/helpers/filesystem.h`.
+
+### Presets
+
+**STORE** (or `save <name>` at the prompt) keeps the current sound in one of 40 user presets. They live in `~/.local/share/pitchshifter/presets.txt` (`~/Library/Application Support/PitchShifter` on macOS, `%APPDATA%\PitchShifter` on Windows; `PITCHSHIFTER_DATA` picks another folder). A `presets.txt` from an older version, in the current directory, is read until the first save.
+
+Each preset can give the expression pedal up to three parameters, with a minimum and a maximum for each: the EXPRESSION row of the matrix.
+
+### The panel
+
+It works like the unit. The knobs are LOW, MIDRANGE, HIGH, MASTER LEVEL and INPUT GAIN until **SELECT**, or a click, picks a matrix row; then the first four edit that row. Drag a knob up and down (Shift for fine) or use the wheel. A click on an LED switches the block, and on a name printed at the right picks that voice, effect or reverb. Drag the pedal: up is the toe. On the keyboard, Up and Down change the preset and Space is BYPASS.
 
 ## How to contributing
 Pull request are ever welcome. For major changes, please open an issue to discuss your proposal and what you'd like to change.

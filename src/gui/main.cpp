@@ -1,4 +1,4 @@
---[[
+/*
     MIT License
 
     Copyright (c) 2025 Evandro
@@ -21,40 +21,27 @@
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
 
---]]
+*/
 
---
--- The expression pedal.
---
+#include "panel.h"
 
-local draw = require "view.draw"
-local C = draw.C
-local rect, line, text, inside, SANS_B = draw.rect, draw.line, draw.text, draw.inside, draw.SANS_B
+#include <QGuiApplication>
+#include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
 
-local PEDAL = { 722, 60, 952, 670 }
+int main(int argc, char** argv) {
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("PitchShifter");
+    app.setDesktopFileName("pitchshifter");
+    app.setWindowIcon(QIcon(":/pitchshifter.png"));
+    QQuickStyle::setStyle("Basic");   // the only one that lets us draw the dialogs' controls
 
-local pedal = {}
-
-function pedal.draw(panel)
-    rect(700, 30, 968, 690, C.well)
-    rect(PEDAL[1], PEDAL[2], PEDAL[3], PEDAL[4], C.pedal)
-    for y = PEDAL[2] + 14, PEDAL[4] - 14, 10 do
-        line(PEDAL[1] + 10, y, PEDAL[3] - 10, y, C.pedalLine, 1)
-    end
-    rect(PEDAL[1] - 10, 344, PEDAL[3] + 10, 390, C.body)
-    text("PITCHSHIFTER", (PEDAL[1] + PEDAL[3]) / 2, 367, C.white, SANS_B, 13, "center")
-
-    local py = PEDAL[4] - panel.state.pedal * (PEDAL[4] - PEDAL[2])
-    rect(PEDAL[1] + 6, py - 3, PEDAL[3] - 6, py + 3, panel.whammyActive() and C.ledOn or C.pedalMark)
-end
-
-function pedal.hit(_, vx, vy)
-    if inside(PEDAL, vx, vy, 0) then return "pedal" end
-end
-
--- Pedal position (0 heel .. 1 toe) for a board y; not clamped.
-function pedal.valueAt(vy)
-    return 1 - (vy - PEDAL[2]) / (PEDAL[4] - PEDAL[2])
-end
-
-return pedal
+    Panel panel;
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("panel", &panel);
+    engine.load(QUrl("qrc:/view/Main.qml"));
+    if (engine.rootObjects().isEmpty()) return 1;   // PitchShifter then gives the text prompt
+    return app.exec();
+}

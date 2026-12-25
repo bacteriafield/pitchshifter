@@ -1,0 +1,19 @@
+<RCC>
+    <qresource prefix="/">
+        <file>view/Main.qml</file>
+        <file>view/Pedalboard.qml</file>
+        <file>view/Chassis.qml</file>
+        <file>view/Faceplate.qml</file>
+        <file>view/SegmentDisplay.qml</file>
+        <file>view/Knob.qml</file>
+        <file>view/SideButton.qml</file>
+        <file>view/Footswitch.qml</file>
+        <file>view/ExpressionPedal.qml</file>
+        <file>view/Wordmark.qml</file>
+        <file>view/Printed.qml</file>
+        <file>view/PanelDialog.qml</file>
+        <file>view/PanelButton.qml</file>
+        <file>view/PanelCombo.qml</file>
+        <file alias="pitchshifter.png">../../pkg/linux/pitchshifter.png</file>
+    </qresource>
+</RCC>

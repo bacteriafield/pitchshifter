@@ -49,9 +49,18 @@
 #define SYS_CONFIG_FILE             "pitchshifter.default.conf"
 #define DEFAULT_PRESET_FILE         "default_preset.wav"
 
+#define USER_PRESETS_FILE           "presets.txt"
+
 #define AUTOSAVE                    "autosave"
 
 #define UNTITLED_SONG               "untitled song"
+
+// Audio formats a recording can be saved in (see audio/audio_file.cpp)
+#define AUDIO_EXT_WAV               ".wav"
+#define AUDIO_EXT_AIFF              ".aiff"
+
+// Where recordings go, under the directory the program runs from
+#define RECORDINGS_PATH             LOCAL_DATA_PATH SONGS
 
 
 

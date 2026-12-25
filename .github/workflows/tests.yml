@@ -1,6 +1,6 @@
 # Do the tests pass? On every push, on Linux, macOS and Windows.
-# Fast on purpose: no IUP and no packaging, because panel_smoke drives the panel
-# on a fake IUP. ci.yml is the slow one, with the real window and the packages.
+# Fast on purpose: no packaging, and panel_check drives the panel without a display.
+# ci.yml is the slow one, with the real window and the packages.
 name: Tests
 
 on:
@@ -31,25 +31,25 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y portaudio19-dev lua5.4 liblua5.4-dev
+          sudo apt-get install -y portaudio19-dev \
+            qt6-base-dev qt6-declarative-dev libqt6opengl6-dev libgl-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-templates \
+            qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtqml-workerscript fonts-liberation
 
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install portaudio lua@5.4 pkgconf
-          # lua@5.4 is keg-only; Homebrew's plain "lua" is 5.5
-          echo "$(brew --prefix lua@5.4)/bin" >> "$GITHUB_PATH"
-          echo "CMAKE_PREFIX_PATH=$(brew --prefix lua@5.4)" >> "$GITHUB_ENV"
+          brew install portaudio qt pkgconf
 
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DENABLE_QT=OFF -DBUILD_TESTS=ON
           cmake --build build --parallel
 
-      # CMake only registers the Lua tests when it finds Lua, and none may be skipped silently
+      # CMake only registers the panel's test when it finds Qt Test, and none may be skipped silently
       - name: Test
         run: |
-          ctest --test-dir build -N | grep -q panel_smoke
+          ctest --test-dir build -N | grep -q panel_check
           ctest --test-dir build --output-on-failure
 
   windows:
@@ -67,7 +67,7 @@ jobs:
           msystem: UCRT64
 
       - name: Dependencies
-        run: pkg/retry.sh pacman --noconfirm -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,portaudio,lua54}
+        run: pkg/retry.sh pacman --noconfirm -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,portaudio,qt6-base,qt6-declarative}
 
       - name: Build
         run: |
@@ -76,5 +76,5 @@ jobs:
 
       - name: Test
         run: |
-          ctest --test-dir build -N | grep -q panel_smoke
+          ctest --test-dir build -N | grep -q panel_check
           ctest --test-dir build --output-on-failure
