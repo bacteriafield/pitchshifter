@@ -24,7 +24,8 @@
 --]]
 
 --
--- The control strip: SELECT, STORE, the four knobs and MASTER.
+-- The control strip: SELECT, STORE, the four knobs and MASTER, plus the two
+-- buttons the hardware does not have: AUDIO (interfaces and format) and REC.
 --
 
 local draw = require "view.draw"
@@ -35,6 +36,8 @@ local KNOB_X, MASTER_X = { 180, 280, 380, 480 }, 580
 local KNOB_Y, KNOB_R = 520, 30
 local SELECT_BTN = { 58, 442, 112, 460 }
 local STORE_BTN = { 618, 442, 672, 460 }
+local AUDIO_BTN = { 58, 504, 112, 522 }
+local REC_BTN = { 628, 504, 672, 522 }
 
 local controls = {}
 
@@ -73,6 +76,17 @@ function controls.draw(panel)
     drawButton(SELECT_BTN, state.pressed == "select")
     drawButton(STORE_BTN, state.pressed == "store")
 
+    text("AUDIO", 85, 492, C.white, SANS_B, 9, "center")
+    drawButton(AUDIO_BTN, state.pressed == "audio")
+
+    local seconds = state.recording
+    text("REC", 650, 492, C.white, SANS_B, 9, "center")
+    drawButton(REC_BTN, state.pressed == "rec")
+    circle(650, 513, 5, seconds and C.ledOn or C.ledOff)
+    if seconds then
+        text(string.format("%d:%02d", seconds // 60, math.floor(seconds % 60)), 650, 534, C.white, SANS_B, 9, "center")
+    end
+
     for j, x in ipairs(KNOB_X) do
         if ks[j] then drawKnob(x, KNOB_Y, panel.knobT(j)) end
     end
@@ -82,6 +96,8 @@ end
 function controls.hit(_, vx, vy)
     if inside(SELECT_BTN, vx, vy, 6) then return "select" end
     if inside(STORE_BTN, vx, vy, 6) then return "store" end
+    if inside(AUDIO_BTN, vx, vy, 6) then return "audio" end
+    if inside(REC_BTN, vx, vy, 6) then return "rec" end
     for j, x in ipairs(KNOB_X) do
         if (vx - x) ^ 2 + (vy - KNOB_Y) ^ 2 <= (KNOB_R + 10) ^ 2 then return "knob", j end
     end

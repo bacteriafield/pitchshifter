@@ -57,6 +57,30 @@ fh:close()
 check(body:find("[Smoke Test]", 1, true) ~= nil, "presets.txt written")
 check(p.load(12) and p.get("voice.type") == 2, "user preset loads back")
 
+local devices, input, output = p.devices()
+check(type(devices) == "table" and (not audioOk or (input and output)), #devices .. " audio devices listed")
+for _, d in ipairs(devices) do
+    assert(d.id and d.name and d.api and d.inputs and d.outputs, "a device is missing a field")
+end
+local picked, pickErr, running = p.select(9999, -1)
+check(picked == false and #pickErr > 0, "a device that doesn't exist is refused (" .. tostring(pickErr) .. ")")
+check(running == audioOk, "and the audio carries on as it was")
+
+local formats = p.formats()
+check(#formats == 5 and formats[1] == "WAV 24-bit", "5 recording formats, #1 = WAV 24-bit")
+check(p.recording() == nil and not pcall(p.stop_recording), "nothing to stop when not recording")
+check(not pcall(p.record, 99), "unknown format is an error")
+local path, recErr = p.record(1)
+if audioOk then
+    check(path and p.recording(), "recording starts (" .. tostring(recErr) .. ")")
+    check(p.select(input, output), "changing devices keeps the recording going")
+    local saved, stopErr = p.stop_recording()
+    check(saved == path and not stopErr and p.recording() == nil, "recording stops")
+    os.remove(path)
+else
+    check(path == nil and #recErr > 0, "no recording without audio (" .. recErr .. ")")
+end
+
 p.close()
 check(not pcall(p.get, "comp.on"), "calls after close are errors")
 
