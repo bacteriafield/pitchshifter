@@ -56,12 +56,20 @@ local function lcdText(state)
         s = p and p.name or "------"
     end
     s = s:upper()
-    if #s > 6 then
-        local loop = s .. "   "
-        local off = state.scroll % #loop
-        s = (loop .. loop):sub(off + 1, off + 6)
+    -- Whole characters, not bytes: half of an accented letter can't be drawn
+    local chars = {}
+    if utf8.len(s) then
+        for _, c in utf8.codes(s) do chars[#chars + 1] = utf8.char(c) end
+    else
+        for c in s:gmatch("[\1-\127]") do chars[#chars + 1] = c end
     end
-    return s .. string.rep(" ", 6 - #s)
+    if #chars > 6 then
+        for _ = 1, 3 do chars[#chars + 1] = " " end
+        local n, off, shown = #chars, state.scroll % #chars, {}
+        for i = 1, 6 do shown[i] = chars[(off + i - 1) % n + 1] end
+        chars = shown
+    end
+    return table.concat(chars) .. string.rep(" ", 6 - #chars)
 end
 
 function header.draw(panel)

@@ -280,6 +280,22 @@ namespace {
     int l_effects(lua_State* L) { return pushNames(L, PCore::VocalChain::FxTypeCount, &PCore::VocalChain::fxName); }
     int l_delays(lua_State* L)  { return pushNames(L, PCore::VocalChain::DelayTypeCount, &PCore::VocalChain::delayName); }
 
+    int l_reverbs(lua_State* L) { return pushNames(L, PCore::Reverb::TypeCount, &PCore::Reverb::typeName); }
+    int l_pedal_targets(lua_State* L) {
+        return pushNames(L, static_cast<int>(PCore::VocalChain::pedalTargets().size()),
+                         [](int i) { return PCore::VocalChain::pedalTargets()[i].name; });
+    }
+
+    // pcore.pedal(position) -> ok     0 heel .. 1 toe
+    int l_pedal(lua_State* L) {
+        Engine& e = need(L);
+        const float position = static_cast<float>(luaL_checknumber(L, 1));
+        const bool ok = e.engine.chain().setPedal(position);
+        e.pump();
+        lua_pushboolean(L, ok);
+        return 1;
+    }
+
     // pcore.latency() -> input_ms, output_ms
     int l_latency(lua_State* L) {
         Engine& e = need(L);
@@ -295,6 +311,7 @@ extern "C" int luaopen_pcore(lua_State* L) {
         { "set", l_set },         { "get", l_get },         { "values", l_values },
         { "presets", l_presets }, { "load", l_load },       { "save", l_save },
         { "voices", l_voices },   { "effects", l_effects }, { "delays", l_delays },
+        { "reverbs", l_reverbs }, { "pedal_targets", l_pedal_targets }, { "pedal", l_pedal },
         { "latency", l_latency },
         { nullptr, nullptr },
     };
