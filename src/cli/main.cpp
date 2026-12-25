@@ -46,8 +46,6 @@ extern "C" {
 #include <unistd.h>
 #endif
 
-static const char* kUserPresets = "presets.txt";
-
 // Factory presets first, then user presets: the numbering the commands use.
 static std::vector<const PCore::Preset*> allPresets(const PCore::PresetBank& bank) {
     std::vector<const PCore::Preset*> list;
@@ -145,10 +143,10 @@ int main(int argc, char** argv) {
 
     PCore::PresetBank bank;
     std::string loadErr;
-    if (bank.load(kUserPresets, &loadErr))
-        std::cout << "loaded user presets from " << kUserPresets << "\n";
-    else
-        logger_log(logger, Info, "Main", "Presets", loadErr.c_str());
+    if (!bank.loadUser(&loadErr)) {
+        logger_log(logger, Error, "Main", "Presets", loadErr.c_str());
+        std::cerr << "user presets not loaded: " << loadErr << "\n";
+    }
 
     engine.chain().loadPreset(PCore::PresetBank::factory().front());
 
@@ -202,7 +200,7 @@ int main(int argc, char** argv) {
             if (name.empty()) { std::cout << "usage: save <name>\n"; continue; }
 
             std::string saveErr;
-            if (bank.store(engine.chain().snapshot(name), &saveErr) && bank.save(kUserPresets, &saveErr))
+            if (bank.store(engine.chain().snapshot(name), &saveErr) && bank.saveUser(&saveErr))
                 std::cout << "saved '" << name << "'\n";
             else
                 std::cout << saveErr << "\n";

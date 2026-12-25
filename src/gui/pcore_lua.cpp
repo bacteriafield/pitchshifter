@@ -47,12 +47,10 @@ extern "C" {
 
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <string>
 
 namespace {
 
-    constexpr const char* kUserPresetFile = "presets.txt";
     constexpr const char* kBoxType = "pcore.engine";
 
     struct Engine {
@@ -128,8 +126,8 @@ namespace {
             box(L) = e;
 
             std::string err;
-            if (std::ifstream(kUserPresetFile) && !e->bank.load(kUserPresetFile, &err))
-                std::snprintf(presetErr, sizeof presetErr, "%s: %s", kUserPresetFile, err.c_str());
+            if (!e->bank.loadUser(&err))
+                std::snprintf(presetErr, sizeof presetErr, "presets: %s", err.c_str());
 
             err.clear();
             audioOk = e->driver.initialize(cfg, &PCore::AudioEngine::driverCallback, &e->engine, &err) &&
@@ -247,7 +245,7 @@ namespace {
         {
             const std::string n(name);
             std::string why;
-            if (e.bank.store(e.engine.chain().snapshot(n), &why) && e.bank.save(kUserPresetFile, &why)) {
+            if (e.bank.store(e.engine.chain().snapshot(n), &why) && e.bank.saveUser(&why)) {
                 const auto& user = e.bank.user();
                 for (size_t i = 0; i < user.size(); ++i)
                     if (user[i].name == n)
