@@ -97,6 +97,7 @@ namespace PCore {
             }
         }
 
+        self->recorder_.push(out, frames);
         return IO::CallbackResult::Continue;
     }
 

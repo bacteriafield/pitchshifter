@@ -60,3 +60,6 @@ NOTICE
 !CMakeLists.txt
 
 
+
+# recordings, when run from the repository
+/data/

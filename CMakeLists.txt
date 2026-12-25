@@ -81,6 +81,8 @@ if(NOT TARGET ${PORTAUDIO_TARGET})
 endif()
 set(HAVE_PORTAUDIO 1)
 
+find_package(Threads REQUIRED)
+
 ## Qt: only the object helpers use it, and nothing links those yet
 if(ENABLE_QT)
     find_package(Qt6 COMPONENTS Core QUIET)
@@ -116,6 +118,12 @@ if(BUILD_TESTS)
     add_executable(mix_check tests/mix_check.cpp)
     target_link_libraries(mix_check PRIVATE PitchShifter::Core)
     add_test(NAME mix_check COMMAND mix_check)
+
+    # Records files where it runs, so it gets a disposable directory
+    add_executable(record_check tests/record_check.cpp)
+    target_link_libraries(record_check PRIVATE PitchShifter::Core)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/record_check)
+    add_test(NAME record_check COMMAND record_check WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/record_check)
 endif()
 
 if(BUILD_CLI)

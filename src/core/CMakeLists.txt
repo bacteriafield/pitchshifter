@@ -20,6 +20,7 @@ target_include_directories(PitchShifterCore
 target_link_libraries(PitchShifterCore
     PUBLIC
         ${PORTAUDIO_TARGET}
+        Threads::Threads   # the recorder writes its files on a thread
 )
 
 ## C logger
