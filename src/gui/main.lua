@@ -296,21 +296,23 @@ end
 
 local function store()
     local cur = state.presets[state.cur]
-    local name = iup.GetText("Store preset", cur and cur.name or "My Preset")
-    if not name or name == "" then return end
+    -- One line, where Enter means OK. iup.GetText is a multi-line editor: Enter
+    -- added a line break to the name, and no such name can be stored.
+    local ok, name = iup.GetParam("Store preset", nil, "Name: %s\n", cur and cur.name or "My Preset")
+    if not ok or ok == 0 then return end
+    name = name:gsub("%c", " "):match("^%s*(.-)%s*$")
+    if name == "" then return end
 
-    -- Store the sound, not the moment: no pedal volume and no bypass in the preset.
-    pcore.set("out.level", state.master)
+    -- Store the sound, not the moment: no bypass in the preset.
     if state.bypassed then
         for path, v in pairs(state.bypassSaved) do pcore.set(path, v) end
     end
-    local ok, err, index = pcore.save(name)
+    local stored, err, index = pcore.save(name)
     if state.bypassed then
         for path in pairs(state.bypassSaved) do pcore.set(path, 0) end
     end
-    applyOutput()
 
-    if not ok then
+    if not stored then
         iup.Message("Store preset", tostring(err))
         return
     end
