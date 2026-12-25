@@ -3,10 +3,10 @@
 // Presets go to $PITCHSHIFTER_DATA, which must be "." so a run by hand can't
 // touch your own.
 //
-//   qml_check [screenshot.png]
+//   panel_check [screenshot.png]
 //
 
-#include "qml/panel.h"
+#include "gui/panel.h"
 
 #include <QFile>
 #include <QGuiApplication>
@@ -164,6 +164,6 @@ int main(int argc, char** argv) {
     check(warnings == 0, "no QML warnings");
 
     QFile::remove("presets.txt");
-    std::printf(failures ? "qml check FAILED (%d)\n" : "qml check OK\n", failures);
+    std::printf(failures ? "panel check FAILED (%d)\n" : "panel check OK\n", failures);
     return failures != 0;
 }

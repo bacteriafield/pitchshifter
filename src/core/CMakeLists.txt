@@ -1,5 +1,5 @@
 ## The engine: effects, the Vocal 300 chain, presets and the PortAudio driver.
-## Position-independent, so the Lua module (a shared object) can link it too.
+## Position-independent, because Qt requires it of what links with it.
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/audio/*.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/audio/effects/*.cpp
