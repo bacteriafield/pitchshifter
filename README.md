@@ -72,7 +72,7 @@ scoop bucket add bacteriafield https://github.com/bacteriafield/scoop-bucket; sc
 
 Every release carries the front panel and its copy of [IUP](https://www.tecgraf.puc-rio.br/iup/), so `PitchShifter` opens it right after installing.
 
-**From source** (C++17 compiler, CMake, pkg-config, PortAudio, Lua 5.4 headers for the GUI, and IUP for Lua 5.4 to open it)
+**From source** (C++17 compiler, CMake, pkg-config, PortAudio, and Qt 6 Quick for the front panel: `qt6-qtdeclarative-devel` on Fedora, `qt6-declarative-dev` on Debian and Ubuntu)
 
 ```bash
 cmake -S . -B build && cmake --build build && sudo cmake --install build
@@ -82,7 +82,7 @@ A build ends by opening the front panel and returns when you close it (`-DOPEN_G
 
 ### Audio interfaces and recording
 
-On the panel, **AUDIO** chooses the input, the output and the recording format, and **REC** starts and stops a recording of what you hear, effects included. At the prompt:
+Above the panel, **Audio…** chooses the input, the output and the recording format, and **REC** starts and stops a recording of what you hear, effects included. At the prompt:
 
 ```
 devices             list audio interfaces, * marks the ones in use
@@ -98,7 +98,11 @@ Recordings go to `data/songs/` under the directory the program runs from, named 
 
 **STORE** (or `save <name>` at the prompt) keeps the current sound in one of 40 user presets. They live in `~/.local/share/pitchshifter/presets.txt` (`~/Library/Application Support/PitchShifter` on macOS, `%APPDATA%\PitchShifter` on Windows; `PITCHSHIFTER_DATA` picks another folder). A `presets.txt` from an older version, in the current directory, is read until the first save.
 
-Each preset can give the expression pedal up to three parameters, with a minimum and a maximum for each: the EXPR row of the panel.
+Each preset can give the expression pedal up to three parameters, with a minimum and a maximum for each: the EXPRESSION row of the matrix.
+
+### The panel
+
+It works like the unit. The knobs are LOW, MIDRANGE, HIGH, MASTER LEVEL and INPUT GAIN until **SELECT**, or a click, picks a matrix row; then the first four edit that row. Drag a knob up and down (Shift for fine) or use the wheel. A click on an LED switches the block, and on a name printed at the right picks that voice, effect or reverb. Drag the pedal: up is the toe. On the keyboard, Up and Down change the preset and Space is BYPASS.
 
 ## How to contributing
 Pull request are ever welcome. For major changes, please open an issue to discuss your proposal and what you'd like to change.
