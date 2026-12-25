@@ -39,6 +39,8 @@
 --   the two left footswitches       previous / next preset
 --   BYPASS                          everything off until pressed again
 --   STORE                           save the current sound as a user preset
+--   AUDIO                           choose the input, the output and the recording format
+--   REC                             record what you hear to data/songs/, and again to stop
 --   expression pedal (drag)         volume, or pitch when the effect is Whammy
 --
 
@@ -141,6 +143,8 @@ local MASTER = { "MASTER", "out.level", -24, 12, "%+.0fdB" }
 -- State and parameter plumbing
 ------------------------------------------------------------------------------
 
+local dlg             -- the window, created at the end
+
 local state = {
     presets = {}, cur = 1,
     vals = {},
@@ -151,8 +155,10 @@ local state = {
     msg = nil, msgTicks = 0,
     scroll = 0, tick = 0,
     relayouts = 0,
+    format = 1,       -- recording format, an index into pcore.formats()
+    recording = nil,  -- seconds recorded so far
     drag = nil,       -- { knob = key, y =, t = }  or  { pedal = true }
-    pressed = nil,    -- "select", "store", "switch1".."switch3" while held
+    pressed = nil,    -- "select", "store", "audio", "rec", "switch1".."switch3" while held
 }
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
@@ -320,6 +326,71 @@ local function store()
 end
 
 ------------------------------------------------------------------------------
+-- Audio interfaces and recording
+------------------------------------------------------------------------------
+
+local function audioSettings()
+    local devices, curIn, curOut = pcore.devices()
+
+    -- One list per direction, "System default" first. GetParam gives special
+    -- meaning to some characters, so they can't be in a device's name.
+    local function choices(channels, current)
+        local ids, names, selected = { -1 }, { "System default" }, 0
+        for _, d in ipairs(devices) do
+            if d[channels] > 0 then
+                if d.id == current then selected = #ids end
+                ids[#ids + 1] = d.id
+                names[#names + 1] = (d.name .. " (" .. d.api .. ")"):gsub("[|%c]", " "):gsub("[{%[]", "("):gsub("[}%]]", ")")
+            end
+        end
+        return ids, table.concat(names, "|"), selected
+    end
+    local inIds, inNames, inSel = choices("inputs", curIn)
+    local outIds, outNames, outSel = choices("outputs", curOut)
+
+    local ok, newIn, newOut, format = iup.GetParam("Audio settings", nil,
+        "Input: %l|" .. inNames .. "|\n" ..
+        "Output: %l|" .. outNames .. "|\n" ..
+        "Record as: %l|" .. table.concat(pcore.formats(), "|") .. "|\n",
+        inSel, outSel, state.format - 1)
+    if not ok or ok == 0 then return end
+
+    state.format = format + 1
+    if newIn == inSel and newOut == outSel and curIn and curOut then return end   -- nothing to reopen
+
+    local changed, err, running = pcore.select(inIds[newIn + 1], outIds[newOut + 1])
+    if running then dlg.title = "PitchShifter" end
+    say(running and (changed and "AUD OK" or "FAILED") or "NO AUD", 40)
+    if not changed then
+        iup.Message("Audio settings", "Those devices did not open: " .. tostring(err) ..
+            (running and "\n\nThe previous ones are still in use." or "\n\nThere is no audio now."))
+    end
+end
+
+local function toggleRecording()
+    if not pcore.recording() then
+        local path, err = pcore.record(state.format)
+        if not path then
+            iup.Message("Record", "The recording did not start: " .. tostring(err))
+            return
+        end
+        state.recording = 0
+        dlg.title = "PitchShifter  (recording to " .. path .. ")"
+        return
+    end
+
+    local path, err, dropped = pcore.stop_recording()
+    state.recording = nil
+    dlg.title = "PitchShifter  (saved " .. path .. ")"
+    say(err and "FAILED" or "SAVED")
+    if err then
+        iup.Message("Record", "The recording stopped: " .. err .. "\n\nWhat was recorded until then is in\n" .. path)
+    elseif dropped > 0 then
+        iup.Message("Record", "The disk fell behind and " .. dropped .. " frames are missing from\n" .. path)
+    end
+end
+
+------------------------------------------------------------------------------
 -- Drawing. Everything is laid out on a 1000 x 720 board and scaled to fit.
 ------------------------------------------------------------------------------
 
@@ -377,6 +448,8 @@ function cv:button_cb(button, pressed, x, y, status)
             state.row = state.row % #ROWS + 1
         elseif what == "store" then
             state.pressed = "store"          -- acts on release, it opens a dialog
+        elseif what == "audio" or what == "rec" then
+            state.pressed = what             -- on release too
         elseif what == "knob" and knobSpec(i) then
             state.drag = { knob = i, y = y, t = knobT(i) or 0.5 }
         elseif what == "switch" then
@@ -389,10 +462,12 @@ function cv:button_cb(button, pressed, x, y, status)
             setPedal(pedal.valueAt(vy))
         end
     else
-        local wasStore = state.pressed == "store"
+        local released = state.pressed
         state.drag, state.pressed = nil, nil
         iup.Update(self)
-        if wasStore then store() end
+        if released == "store" then store()
+        elseif released == "audio" then audioSettings()
+        elseif released == "rec" then toggleRecording() end
     end
     iup.Update(self)
     return iup.DEFAULT
@@ -434,8 +509,6 @@ local title = "PitchShifter"
 if not audioOk then title = title .. "  (no audio: " .. tostring(audioErr) .. ")" end
 if presetErr then title = title .. "  [" .. presetErr .. "]" end
 
-local dlg
-
 -- The window and taskbar icon, from pkg/make-icons.sh. The panel works without it.
 local function windowIcon()
     local f = io.open(here .. "/view/icon.rgba", "rb")
@@ -461,6 +534,10 @@ function timer:action_cb()
             iup.Refresh(dlg)
         end
     end
+
+    local seconds, failed = pcore.recording()
+    state.recording = seconds
+    if failed then toggleRecording() end   -- stops it and says why
 
     if state.msg then
         state.msgTicks = state.msgTicks - 1

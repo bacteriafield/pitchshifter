@@ -22,6 +22,8 @@
     SOFTWARE.
 */
 
+#include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -75,8 +77,45 @@ static void printHelp() {
         "  fx                  list effect types\n"
         "  set <path> <value>  e.g. set voice.type 4, set delay.time_ms 250\n"
         "  save <name>         save the current settings as a user preset\n"
+        "  devices             list audio interfaces, * marks the ones in use\n"
+        "  input <id>          take the input from that interface, or 'default'\n"
+        "  output <id>         play through that interface, or 'default'\n"
+        "  formats             list recording formats\n"
+        "  record [format]     record the output to a file, e.g. record aiff\n"
+        "  stop                finish the recording\n"
         "  help                this text\n"
         "  quit                stop\n\n";
+}
+
+static void printDevices(const IO::AudioDriver& drv) {
+    const auto devices = drv.listDevices();
+    if (devices.empty()) std::cout << "  no audio devices\n";
+    for (const IO::DeviceInfo& d : devices) {
+        std::cout << "  " << (d.id < 10 ? " " : "") << d.id << "  " << d.name << "  [" << d.apiName << "]";
+        if (d.maxInputChannels > 0)
+            std::cout << "  in: " << d.maxInputChannels << (d.id == drv.inputDeviceId() ? "*" : "");
+        if (d.maxOutputChannels > 0)
+            std::cout << "  out: " << d.maxOutputChannels << (d.id == drv.outputDeviceId() ? "*" : "");
+        std::cout << "\n";
+    }
+}
+
+// "default" is -1. False if it is neither that nor a device number.
+static bool parseDevice(const std::string& s, int& id) {
+    if (s == "default") { id = -1; return true; }
+    if (s.empty() || s.size() > 4 || !std::all_of(s.begin(), s.end(), [](unsigned char c) { return std::isdigit(c); }))
+        return false;
+    id = std::stoi(s);
+    return true;
+}
+
+static void stopRecording(PCore::Recorder& rec) {
+    std::string err;
+    const bool ok = rec.stop(&err);
+    if (!ok) std::cout << "recording stopped: " << err << "\n";
+    std::cout << "saved " << rec.seconds() << "s to " << rec.path() << "\n";
+    if (rec.droppedFrames() > 0)
+        std::cout << "warning: the disk fell behind, " << rec.droppedFrames() << " frames are missing\n";
 }
 
 // Runs the front panel until its window closes. False if it couldn't start: no
@@ -135,13 +174,13 @@ int main(int argc, char** argv) {
     if (!drv->initialize(cfg, &PCore::AudioEngine::driverCallback, &engine, &err)) {
         logger_log(logger, Error, "Main", "Init", err.c_str());
         std::cerr << "audio init failed: " << err << "\n";
-        return -1;
-    }
-    if (!drv->start(&err)) {
+    } else if (!drv->start(&err)) {
         logger_log(logger, Error, "Main", "Start", err.c_str());
         std::cerr << "audio start failed: " << err << "\n";
-        return -1;
+        drv->stop();
     }
+    // Not the end: another interface may work
+    if (!drv->running()) std::cerr << "pick another interface with 'devices', 'input' and 'output'\n";
 
     PCore::PresetBank bank;
     std::string loadErr;
@@ -155,11 +194,12 @@ int main(int argc, char** argv) {
     char buf[160];
     snprintf(buf, sizeof(buf), "in=%.1fms out=%.1fms", drv->inputLatencySec() * 1000.0,
              drv->outputLatencySec() * 1000.0);
-    std::cout << "running, round trip " << buf << "\n";
+    if (drv->running()) std::cout << "running, round trip " << buf << "\n";
     std::cout << "preset 0: " << PCore::PresetBank::factory().front().name << "\n";
     printPresets(bank);
     printHelp();
 
+    int inputId = cfg.inputDeviceId, outputId = cfg.outputDeviceId;
     std::string line;
     while (std::cout << "> " && std::getline(std::cin, line)) {
         std::istringstream in(line);
@@ -168,6 +208,9 @@ int main(int argc, char** argv) {
 
         if (cmd.empty()) continue;
         if (cmd == "quit" || cmd == "q") break;
+
+        // With no audio callback nobody empties the chain's queue of changes
+        if (!drv->running()) engine.chain().process(nullptr, nullptr, 0);
 
         if (cmd == "help") { printHelp(); continue; }
         if (cmd == "list") { printPresets(bank); continue; }
@@ -209,6 +252,57 @@ int main(int argc, char** argv) {
             continue;
         }
 
+        if (cmd == "devices") { printDevices(*drv); continue; }
+
+        if (cmd == "input" || cmd == "output") {
+            std::string arg;
+            int id = -1;
+            in >> arg;
+            if (!parseDevice(arg, id)) { std::cout << "usage: " << cmd << " <id>|default\n"; continue; }
+
+            (cmd == "input" ? inputId : outputId) = id;
+            std::string devErr;
+            if (drv->selectDevices(inputId, outputId, &devErr)) {
+                std::cout << "input " << drv->inputDeviceId() << ", output " << drv->outputDeviceId() << "\n";
+                continue;
+            }
+            std::cout << "can't use that: " << devErr << "\n";
+            // Still on the old devices? Then those are the choice again. With no audio
+            // at all, keep it: the other device may be the one that has to change.
+            if (drv->running()) {
+                inputId = drv->inputDeviceId();
+                outputId = drv->outputDeviceId();
+            }
+            continue;
+        }
+
+        if (cmd == "formats") {
+            for (const PCore::AudioFormat& f : PCore::audioFormats())
+                std::cout << "  " << f.id << "\t" << f.name << "\n";
+            continue;
+        }
+
+        if (cmd == "record") {
+            std::string id;
+            if (!(in >> id)) id = PCore::audioFormats().front().id;
+            const PCore::AudioFormat* format = PCore::findAudioFormat(id);
+            if (!format) { std::cout << "unknown format '" << id << "' -- try 'formats'\n"; continue; }
+            if (!drv->running()) { std::cout << "the audio is not running\n"; continue; }
+
+            std::string recErr;
+            if (engine.startRecording(*format, &recErr))
+                std::cout << "recording to " << engine.recorder().path() << "\n";
+            else
+                std::cout << "can't record: " << recErr << "\n";
+            continue;
+        }
+
+        if (cmd == "stop") {
+            if (engine.recorder().recording()) stopRecording(engine.recorder());
+            else std::cout << "not recording\n";
+            continue;
+        }
+
         // Otherwise: a preset number
         try {
             const size_t n = static_cast<size_t>(std::stoul(cmd));
@@ -221,8 +315,10 @@ int main(int argc, char** argv) {
         }
     }
 
+    const bool ran = drv->running();
+    if (engine.recorder().recording()) stopRecording(engine.recorder());
     drv->stop();
     drv->shutdown();
     logger_destroy(logger);
-    return 0;
+    return ran ? 0 : -1;
 }

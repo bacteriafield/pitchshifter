@@ -282,6 +282,113 @@ namespace {
     int l_effects(lua_State* L) { return pushNames(L, PCore::VocalChain::FxTypeCount, &PCore::VocalChain::fxName); }
     int l_delays(lua_State* L)  { return pushNames(L, PCore::VocalChain::DelayTypeCount, &PCore::VocalChain::delayName); }
 
+    // pcore.devices() -> { { id=, name=, api=, inputs=, outputs= }, ... }, input_id, output_id
+    // The ids in use are nil when the audio is not running.
+    int l_devices(lua_State* L) {
+        Engine& e = need(L);
+        lua_newtable(L);
+        int n = 0;
+        // ponytail: as in l_values, only out-of-memory can longjmp past this vector
+        for (const IO::DeviceInfo& d : e.driver.listDevices()) {
+            lua_createtable(L, 0, 5);
+            lua_pushinteger(L, d.id);
+            lua_setfield(L, -2, "id");
+            lua_pushstring(L, d.name.c_str());
+            lua_setfield(L, -2, "name");
+            lua_pushstring(L, d.apiName.c_str());
+            lua_setfield(L, -2, "api");
+            lua_pushinteger(L, d.maxInputChannels);
+            lua_setfield(L, -2, "inputs");
+            lua_pushinteger(L, d.maxOutputChannels);
+            lua_setfield(L, -2, "outputs");
+            lua_rawseti(L, -2, ++n);
+        }
+        for (const int id : { e.driver.inputDeviceId(), e.driver.outputDeviceId() })
+            if (id < 0) lua_pushnil(L); else lua_pushinteger(L, id);
+        return 3;
+    }
+
+    // pcore.select(input_id, output_id) -> ok, err, running     -1 is the system default
+    // When it fails, the previous devices carry on if they still can.
+    int l_select(lua_State* L) {
+        Engine& e = need(L);
+        const int input = static_cast<int>(luaL_checkinteger(L, 1));
+        const int output = static_cast<int>(luaL_checkinteger(L, 2));
+        char why[512] = "";
+        bool ok;
+        {
+            std::string err;
+            ok = e.driver.selectDevices(input, output, &err);
+            e.running = e.driver.running();
+            if (!ok) std::snprintf(why, sizeof why, "%s", err.c_str());
+        }
+        lua_pushboolean(L, ok);
+        if (ok) lua_pushnil(L); else lua_pushstring(L, why);
+        lua_pushboolean(L, e.running);
+        return 3;
+    }
+
+    // pcore.formats() -> { "WAV 24-bit", ... }   works before pcore.open()
+    int l_formats(lua_State* L) {
+        lua_newtable(L);
+        int n = 0;
+        for (const PCore::AudioFormat& f : PCore::audioFormats()) {
+            lua_pushstring(L, f.name);
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+
+    // pcore.record(format index) -> path  |  nil, err
+    int l_record(lua_State* L) {
+        Engine& e = need(L);
+        const lua_Integer index = luaL_checkinteger(L, 1);
+        const auto& formats = PCore::audioFormats();
+        luaL_argcheck(L, index >= 1 && index <= static_cast<lua_Integer>(formats.size()), 1, "no such format");
+
+        char why[512] = "the audio is not running";
+        bool ok = false;
+        if (e.driver.running()) {
+            std::string err;
+            ok = e.engine.startRecording(formats[index - 1], &err);
+            std::snprintf(why, sizeof why, "%s", err.c_str());
+        }
+        if (ok) {
+            lua_pushstring(L, e.engine.recorder().path().c_str());
+            return 1;
+        }
+        lua_pushnil(L);
+        lua_pushstring(L, why);
+        return 2;
+    }
+
+    // pcore.recording() -> seconds, failed  |  nil when not recording
+    int l_recording(lua_State* L) {
+        PCore::Recorder& rec = need(L).engine.recorder();
+        if (!rec.recording()) { lua_pushnil(L); return 1; }
+        lua_pushnumber(L, rec.seconds());
+        lua_pushboolean(L, rec.failed());
+        return 2;
+    }
+
+    // pcore.stop_recording() -> path, err, dropped frames
+    // With an err, path still holds what was written before it.
+    int l_stop_recording(lua_State* L) {
+        PCore::Recorder& rec = need(L).engine.recorder();
+        if (!rec.recording()) return luaL_error(L, "not recording");
+        char why[512] = "";
+        bool ok;
+        {
+            std::string err;
+            ok = rec.stop(&err);
+            std::snprintf(why, sizeof why, "%s", err.c_str());
+        }
+        lua_pushstring(L, rec.path().c_str());
+        if (ok) lua_pushnil(L); else lua_pushstring(L, why);
+        lua_pushinteger(L, static_cast<lua_Integer>(rec.droppedFrames()));
+        return 3;
+    }
+
     // pcore.latency() -> input_ms, output_ms
     int l_latency(lua_State* L) {
         Engine& e = need(L);
@@ -298,6 +405,9 @@ extern "C" int luaopen_pcore(lua_State* L) {
         { "presets", l_presets }, { "load", l_load },       { "save", l_save },
         { "voices", l_voices },   { "effects", l_effects }, { "delays", l_delays },
         { "latency", l_latency },
+        { "devices", l_devices }, { "select", l_select },
+        { "formats", l_formats }, { "record", l_record },
+        { "recording", l_recording }, { "stop_recording", l_stop_recording },
         { nullptr, nullptr },
     };
 

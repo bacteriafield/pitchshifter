@@ -47,6 +47,11 @@ namespace IO {
             void stop() override;
             void shutdown() override;
 
+            bool selectDevices(int inputId, int outputId, std::string* err) override;
+            bool running() const override { return stream_ && Pa_IsStreamActive(stream_) == 1; }
+            int inputDeviceId() const override { return stream_ ? inDevice_ : -1; }
+            int outputDeviceId() const override { return stream_ ? outDevice_ : -1; }
+
             double inputLatencySec() const override { return inLatency_; }
             double outputLatencySec() const override { return outLatency_; }
             int sampleRate() const override { return cfg_.sampleRate; }
@@ -67,7 +72,11 @@ namespace IO {
             RtCallback cb_ = nullptr;
             void* userData_ = nullptr;
             double inLatency_ = 0.0, outLatency_ = 0.0;
-            mutable bool paInit_ = false;
+            bool paInit_ = false;      // we hold one Pa_Initialize()
+
+            // What is open, which can be less than cfg_ asks for: a mono output, say
+            int inDevice_ = -1, outDevice_ = -1;
+            int inChannels_ = 0, outChannels_ = 0;
 
             // Working buffers if we need to deinterleave/interleave
             std::vector<float> tmpIn_;

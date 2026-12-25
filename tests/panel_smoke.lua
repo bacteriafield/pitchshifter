@@ -129,6 +129,44 @@ for k, v in pairs(stored) do
 end
 check(same, "the mixed preset comes back exactly as stored")
 
+-- The audio device may be missing here, so the engine's side is faked: this is
+-- about what the buttons ask for. record_check and pcore_smoke cover the rest.
+do
+    local AUDIO_X, REC_X, BTN_Y = 85, 650, 513
+    local real, asked, seconds = {}, nil, nil
+    for _, k in ipairs{ "devices", "select", "record", "recording", "stop_recording" } do real[k] = pcore[k] end
+    pcore.devices = function()
+        return { { id = 0, name = "Mic|[1]", api = "X", inputs = 2, outputs = 0 },
+                 { id = 3, name = "Speakers", api = "X", inputs = 0, outputs = 2 },
+                 { id = 7, name = "Interface", api = "X", inputs = 2, outputs = 2 } }, 0, 3
+    end
+    pcore.select = function(i, o) asked = { i, o } return true, nil, true end
+    pcore.record = function(f) asked, seconds = f, 0 return "/x/song.aiff" end
+    pcore.recording = function() if seconds then return seconds, false end end
+    pcore.stop_recording = function() seconds = nil return "/x/song.aiff", nil, 0 end
+
+    local form
+    iup.GetParam = function(_, _, f, i, o, r) form = { f, i, o, r } return true, 2, 2, 3 end
+    click(AUDIO_X, BTN_Y)
+    check(form[1]:find("System default|Mic (1) (X)|Interface (X)|\n", 1, true), "AUDIO lists the inputs, names made safe")
+    check(form[2] == 1 and form[3] == 1 and form[4] == 0, "AUDIO starts from what is in use")
+    check(asked[1] == 7 and asked[2] == 7, "AUDIO opens the devices picked")
+
+    iup.GetParam = function() return false end
+    asked = nil
+    click(AUDIO_X, BTN_Y)
+    check(asked == nil, "cancelling AUDIO changes nothing")
+
+    click(REC_X, BTN_Y)
+    check(asked == 4 and DLG.title:find("song.aiff", 1, true), "REC records in the format picked")
+    seconds = 65
+    TIMER:action_cb()
+    check(draws(), "the panel draws while recording")
+    click(REC_X, BTN_Y)
+    check(seconds == nil and DLG.title:find("saved", 1, true), "REC again saves the file")
+    for k, f in pairs(real) do pcore[k] = f end
+end
+
 for _ = 1, 40 do TIMER:action_cb() end
 size = { 800, 900 }
 check(draws(), "the panel redraws at another window size")

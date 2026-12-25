@@ -25,6 +25,7 @@
 
 #include "port_audio_driver.h"
 #include "audio_driver.h"
+#include <algorithm>
 #include <cstring>
 
 #if defined(__linux__)
@@ -67,14 +68,14 @@ namespace IO {
         
         if (input) {
             const float* const* src = static_cast<const float* const*>(input);
-            for (int i = 0; i < self->cfg_.inputChannels && i < 32; ++i) {
+            for (int i = 0; i < self->inChannels_ && i < 32; ++i) {
                 inArr[i] = src[i];
             }
         }
         
         if (output) {
             float* const* dst = static_cast<float* const*>(output);
-            for (int i = 0; i < self->cfg_.outputChannels && i < 32; ++i) {
+            for (int i = 0; i < self->outChannels_ && i < 32; ++i) {
                 outArr[i] = dst[i];
             }
         }
@@ -99,35 +100,53 @@ namespace IO {
     }
 
     bool PortAudioDriver::initialize(const StreamConfig &info, RtCallback callback, void *userData, std::string *err) {
+        stop();
         cfg_ = info;
         cb_ = callback;
-		userData_ = userData;
-        PaError e = Pa_Initialize();
+        userData_ = userData;
 
-        if (e != paNoError) {
-            if (err) *err = Pa_GetErrorText(e);
-            return false;
+        // Held until shutdown(): PortAudio numbers the devices when it starts, so
+        // the ids listDevices() gave out stay valid while we switch between them.
+        PaError e = paNoError;
+        if (!paInit_) {
+            e = Pa_Initialize();
+            if (e != paNoError) {
+                if (err) *err = Pa_GetErrorText(e);
+                return false;
+            }
+            paInit_ = true;
         }
 
-        // Select default devices;
         PaStreamParameters in{}, out{};
-        const PaDeviceInfo* inInfo = nullptr; 
-        const PaDeviceInfo* outInfo = nullptr;
+        inChannels_ = outChannels_ = 0;
+        inDevice_ = outDevice_ = -1;
 
         if (cfg_.inputChannels > 0) {
-            in.device = Pa_GetDefaultInputDevice();
+            in.device = cfg_.inputDeviceId >= 0 ? cfg_.inputDeviceId : Pa_GetDefaultInputDevice();
             if (in.device == paNoDevice) { if (err) *err = "No default input device"; return false; }
-            inInfo = Pa_GetDeviceInfo(in.device);
-            in.channelCount = cfg_.inputChannels;
+            const PaDeviceInfo* inInfo = Pa_GetDeviceInfo(in.device);
+            if (!inInfo || inInfo->maxInputChannels < 1) {
+                if (err) *err = "Device " + std::to_string(in.device) + " is not an input";
+                return false;
+            }
+            inDevice_ = in.device;
+            inChannels_ = std::min(cfg_.inputChannels, inInfo->maxInputChannels);
+            in.channelCount = inChannels_;
             in.sampleFormat = paFloat32 | paNonInterleaved;
             in.suggestedLatency = inInfo->defaultHighInputLatency;
         }
 
         if (cfg_.outputChannels > 0) {
-            out.device = Pa_GetDefaultOutputDevice();
+            out.device = cfg_.outputDeviceId >= 0 ? cfg_.outputDeviceId : Pa_GetDefaultOutputDevice();
             if (out.device == paNoDevice) { if (err) *err = "No default output device"; return false; }
-            outInfo = Pa_GetDeviceInfo(out.device);
-            out.channelCount = cfg_.outputChannels;
+            const PaDeviceInfo* outInfo = Pa_GetDeviceInfo(out.device);
+            if (!outInfo || outInfo->maxOutputChannels < 1) {
+                if (err) *err = "Device " + std::to_string(out.device) + " is not an output";
+                return false;
+            }
+            outDevice_ = out.device;
+            outChannels_ = std::min(cfg_.outputChannels, outInfo->maxOutputChannels);
+            out.channelCount = outChannels_;
             out.sampleFormat = paFloat32 | paNonInterleaved;
             out.suggestedLatency = outInfo->defaultHighOutputLatency;
         }
@@ -138,7 +157,11 @@ namespace IO {
                         cfg_.sampleRate, static_cast<unsigned long>(cfg_.framesPerBlock), paClipOff,
                         &PortAudioDriver::paCallback, this);
         if (e != paNoError) {
-            if (err) *err = Pa_GetErrorText(e);
+            stream_ = nullptr;
+            if (err) {
+                *err = Pa_GetErrorText(e);
+                if (e == paBadIODeviceCombination) *err += " (input and output must use the same audio system)";
+            }
             return false;
         }
 
@@ -187,12 +210,31 @@ namespace IO {
             Pa_CloseStream(stream_);
             stream_ = nullptr;
         }
+        initialized_ = false;
     }
 
     void PortAudioDriver::shutdown() {
         stop();
-        Pa_Terminate();
-        initialized_ = false;
+        if (paInit_) Pa_Terminate();
+        paInit_ = false;
+    }
+
+    bool PortAudioDriver::selectDevices(int inputId, int outputId, std::string* err) {
+        const StreamConfig previous = cfg_;
+        const bool wasOpen = stream_ != nullptr;
+
+        StreamConfig next = cfg_;
+        next.inputDeviceId = inputId;
+        next.outputDeviceId = outputId;
+        if (initialize(next, cb_, userData_, err) && start(err)) return true;
+
+        std::string ignored;   // the caller wants to know why its choice failed, not this
+        if (wasOpen && initialize(previous, cb_, userData_, &ignored) && start(&ignored)) return false;
+
+        // Nothing is open: let go of PortAudio, so the next listing looks for devices again
+        shutdown();
+        cfg_ = previous;
+        return false;
     }
 
     std::vector<DeviceInfo> PortAudioDriver::listDevices() const {
@@ -222,6 +264,7 @@ namespace IO {
 
             const PaHostApiInfo* hai = Pa_GetHostApiInfo(di->hostApi);
             d.api = hai ? mapHostApi(hai->type) : HostApi::Unknown;
+            d.apiName = hai && hai->name ? hai->name : "Unknown";
 
             devices.push_back(std::move(d));
         }
