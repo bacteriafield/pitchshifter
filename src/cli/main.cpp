@@ -72,6 +72,7 @@ static void printHelp() {
         "  voices              list voice characters\n"
         "  fx                  list effect types\n"
         "  set <path> <value>  e.g. set voice.type 4, set delay.time_ms 250\n"
+        "  pedal <0..1>        move the expression pedal, 0 heel, 1 toe\n"
         "  save <name>         save the current settings as a user preset\n"
         "  help                this text\n"
         "  quit                stop\n\n";
@@ -191,6 +192,13 @@ int main(int argc, char** argv) {
                 continue;
             }
             std::cout << path << " = " << value << "\n";
+            continue;
+        }
+
+        if (cmd == "pedal") {
+            float position = 0.0f;
+            if (!(in >> position)) { std::cout << "usage: pedal <0..1>\n"; continue; }
+            engine.chain().setPedal(position);
             continue;
         }
 

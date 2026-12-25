@@ -56,15 +56,20 @@ namespace PCore {
         float bandFrequency(int band) const;
 
         // "band0".."band9", plus "low"/"mid"/"high" for the shelves and 1kHz.
+        // "peak_db" and "peak_hz" are one more bell, at any frequency: the
+        // MIDRANGE and MID FREQUENCY knobs of the Vocal 300.
         void setParameters(const std::string& param, float value);
 
     private:
         int sampleRate_;
 
         float gainsDb_[NUM_BANDS] = {};
+        float peakDb_ = 0.0f;
+        float peakHz_ = 1000.0f;
 
         struct ChannelState {
             dsp::Biquad bands[NUM_BANDS];
+            dsp::Biquad peak;
         };
         std::vector<ChannelState> channels_;
 

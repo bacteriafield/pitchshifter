@@ -53,6 +53,7 @@ namespace PCore {
             { "eq.band0", 0.0f }, { "eq.band1", 0.0f }, { "eq.band2", 0.0f }, { "eq.band3", 0.0f },
             { "eq.band4", 0.0f }, { "eq.band5", 0.0f }, { "eq.band6", 0.0f }, { "eq.band7", 0.0f },
             { "eq.band8", 0.0f }, { "eq.band9", 0.0f },
+            { "eq.peak_db", 0.0f }, { "eq.peak_hz", 1000.0f },
 
             { "gate.on", 0.0f }, { "gate.threshold", -60.0f },
             { "gate.attack", 1.0f }, { "gate.release", 80.0f },
@@ -62,8 +63,13 @@ namespace PCore {
             { "delay.on", 0.0f }, { "delay.type", 0.0f }, { "delay.time_ms", 350.0f },
             { "delay.feedback", 0.3f }, { "delay.mix", 0.3f },
 
-            { "reverb.on", 0.0f }, { "reverb.decay", 0.5f },
-            { "reverb.mix", 0.25f }, { "reverb.time_s", 0.08f },
+            { "reverb.on", 0.0f }, { "reverb.type", 0.0f }, { "reverb.decay", 0.35f },
+            { "reverb.damping", 0.4f }, { "reverb.mix", 0.25f },
+
+            // Out of the box the pedal is a volume pedal (see VocalChain::PedalTarget)
+            { "expr.p1", 1.0f }, { "expr.min1", 0.0f }, { "expr.max1", 1.0f },
+            { "expr.p2", 0.0f }, { "expr.min2", 0.0f }, { "expr.max2", 1.0f },
+            { "expr.p3", 0.0f }, { "expr.min3", 0.0f }, { "expr.max3", 1.0f },
         };
         return d;
     }
@@ -102,7 +108,7 @@ namespace PCore {
             { "Vocal Plate", {
                 { "comp.on", 1 },
                 { "eq.on", 1 }, { "eq.band0", -3 }, { "eq.band9", 3 },
-                { "reverb.on", 1 }, { "reverb.decay", 0.7f }, { "reverb.time_s", 0.12f }, { "reverb.mix", 0.35f },
+                { "reverb.on", 1 }, { "reverb.type", Reverb::Plate }, { "reverb.decay", 0.5f }, { "reverb.mix", 0.35f },
             } },
             { "Wizard", {
                 { "voice.on", 1 }, { "voice.type", Voice::Wizard },
@@ -121,7 +127,7 @@ namespace PCore {
             } },
             { "Karaoke Delay", {
                 { "comp.on", 1 }, { "comp.threshold", -22 }, { "comp.makeup", 4 },
-                { "eq.on", 1 }, { "eq.band5", 2 },
+                { "eq.on", 1 }, { "eq.peak_db", 2 },
                 { "delay.on", 1 }, { "delay.time_ms", 320 }, { "delay.feedback", 0.3f }, { "delay.mix", 0.25f },
                 { "reverb.on", 1 }, { "reverb.decay", 0.6f }, { "reverb.mix", 0.3f },
             } },
