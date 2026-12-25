@@ -44,6 +44,7 @@ extern "C" {
 #include <process.h>
 #include <windows.h>
 #else
+#include <csignal>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -117,8 +118,8 @@ static void stopRecording(PCore::Recorder& rec) {
         std::cout << "warning: the disk fell behind, " << rec.droppedFrames() << " frames are missing\n";
 }
 
-// Runs the front panel until its window closes. False if it couldn't start: no
-// launcher, no iuplua, no display.
+// Runs the front panel until its window closes: the QML one, or the Lua one where
+// there is no Qt. False if neither could start.
 static bool openPanel(char** argv) {
 #ifdef _WIN32
     (void)argv;
@@ -130,26 +131,34 @@ static bool openPanel(char** argv) {
     std::string dir(path, n);
     dir.erase(dir.rfind('\\'));
 
+    if (_spawnl(_P_WAIT, (dir + "\\pitchshifter-qml.exe").c_str(), "pitchshifter-qml", nullptr) == 0) return true;
+
     _putenv_s("LUA_CPATH", (dir + "\\?.dll").c_str());
     const std::string lua = dir + "\\pitchshifter-lua.exe";
     const std::string script = "\"" + dir + "\\..\\share\\pitchshifter\\main.lua\"";
     return _spawnl(_P_WAIT, lua.c_str(), "pitchshifter-lua", script.c_str(), nullptr) == 0;
 #else
-    // The pitchshifter-gui launcher, beside this binary
+    // Beside this binary
     const std::string self(argv[0]);
     const size_t slash = self.rfind('/');
-    const std::string launcher = (slash == std::string::npos ? "" : self.substr(0, slash + 1)) + "pitchshifter-gui";
+    const std::string dir = slash == std::string::npos ? "" : self.substr(0, slash + 1);
 
-    const pid_t pid = fork();
-    if (pid < 0) return false;
-    if (pid == 0) {
-        execvp(launcher.c_str(), argv);
-        _exit(127);
+    for (const char* name : { "pitchshifter-qml", "pitchshifter-gui" }) {
+        const std::string program = dir + name;
+        const pid_t pid = fork();
+        if (pid < 0) return false;
+        if (pid == 0) {
+            execvp(program.c_str(), argv);
+            _exit(127);
+        }
+
+        int status = 0;
+        waitpid(pid, &status, 0);
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return true;
+        // Qt aborts when there is no display; anything else that kills a panel ends the program
+        if (WIFSIGNALED(status) && WTERMSIG(status) != SIGABRT) return true;
     }
-
-    int status = 0;
-    waitpid(pid, &status, 0);
-    return !(WIFEXITED(status) && WEXITSTATUS(status) != 0);
+    return false;
 #endif
 }
 
