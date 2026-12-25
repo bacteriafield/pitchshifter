@@ -6,7 +6,7 @@ pkgdesc="Virtual vocal effects pedal inspired by the DigiTech Vocal 300"
 arch=('x86_64')
 url="https://github.com/bacteriafield/pitchshifter"
 license=('MIT')
-depends=('portaudio' 'gcc-libs' 'glibc' 'gtk3')
+depends=('portaudio' 'gcc-libs' 'glibc' 'qt6-declarative')
 provides=('pitchshifter')
 conflicts=('pitchshifter')
 source=("$url/releases/download/v$pkgver/pitchshifter-linux-x86_64.tar.gz")
@@ -15,6 +15,6 @@ sha256sums=('@SHA256_LINUX@')
 package() {
   cd pitchshifter-linux-x86_64
   install -d "$pkgdir/usr"
-  cp -R bin lib share "$pkgdir/usr/"
+  cp -R bin share "$pkgdir/usr/"
   install -Dm644 share/doc/pitchshifter/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

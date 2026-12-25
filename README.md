@@ -16,7 +16,7 @@
 
 ## Installation
 
-The installers download the latest [release](https://github.com/bacteriafield/pitchshifter/releases) build and its runtime dependencies (PortAudio, GTK 3).
+The installers download the latest [release](https://github.com/bacteriafield/pitchshifter/releases) build and its runtime dependencies (PortAudio, Qt 6).
 
 **Linux (x86_64) / macOS (Apple Silicon)** — apt, dnf, pacman, zypper or Homebrew
 
@@ -69,8 +69,6 @@ choco install pitchshifter
 ```powershell
 scoop bucket add bacteriafield https://github.com/bacteriafield/scoop-bucket; scoop install pitchshifter
 ```
-
-Every release carries the front panel and its copy of [IUP](https://www.tecgraf.puc-rio.br/iup/), so `PitchShifter` opens it right after installing.
 
 **From source** (C++17 compiler, CMake, pkg-config, PortAudio, and Qt 6 Quick for the front panel: `qt6-qtdeclarative-devel` on Fedora, `qt6-declarative-dev` on Debian and Ubuntu)
 
