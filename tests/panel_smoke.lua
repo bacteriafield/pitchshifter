@@ -4,7 +4,7 @@
 -- with all seven blocks on goes through STORE and comes back.
 -- ctest runs it (see src/gui/CMakeLists.txt); by hand:
 --
---   lua tests/panel_smoke.lua build/lib src/gui/main.lua --scratch     (from an empty directory)
+--   PITCHSHIFTER_DATA=. lua tests/panel_smoke.lua build/lib src/gui/main.lua --scratch     (from an empty directory)
 --
 -- It saves presets.txt in the current directory, so it refuses to run where one
 -- already exists unless --scratch says that directory is disposable.
@@ -14,6 +14,7 @@ local moddir, script = arg[1], arg[2]
 assert(moddir and script, "usage: lua panel_smoke.lua <directory with pcore> <main.lua> [--scratch]")
 package.cpath = moddir .. "/?.so;" .. moddir .. "/?.dll;" .. package.cpath
 
+assert(os.getenv("PITCHSHIFTER_DATA") == ".", "run with PITCHSHIFTER_DATA=. or this would write to your own presets")
 if arg[3] == "--scratch" then
     os.remove("presets.txt")
 elseif io.open("presets.txt") then
@@ -34,7 +35,8 @@ iup = {
     SetGlobal = function() end,
     GetGlobal = function(k) return k == "SCREENSIZE" and "1920x1080" or nil end,
     Message = function(_, text) error("the panel reported: " .. tostring(text)) end,
-    GetText = function() return "Mix Test" end,
+    GetText = function() error("GetText is multi-line: Enter breaks the name") end,
+    GetParam = function(_, _, format) assert(format:find("%s", 1, true)) return true, " Mix Test\n" end,
     isbutton1 = function() return true end,
     isshift = function(s) return s == "shift" end,
     canvas = function(t) CV = t return t end,
@@ -63,7 +65,7 @@ local KNOB_Y, STORE_X, BUTTON_Y, LED_X, CELL_X = 520, 645, 451, 165, 300
 local PREV, NEXT, BYPASS, SWITCH_Y, PEDAL_X = 145, 345, 545, 640, 830
 
 local function click(x, y) CV:button_cb(B, 1, x, y, "") CV:button_cb(B, 0, x, y, "") end
-local function rowY(r) return 180 + (r - 1) * 30 + 15 end
+local function rowY(r) return 173 + (r - 1) * 28 + 14 end
 local function drag(x, y1, y2) CV:button_cb(B, 1, x, y1, "") CV:motion_cb(x, y2, "b") CV:button_cb(B, 0, x, y2, "") end
 local function draws() local n = drawCalls CV:action() return drawCalls > n end
 local function on(block) return pcore.get(block .. ".on") == 1 end
@@ -103,6 +105,13 @@ click(BYPASS, SWITCH_Y)
 local allBack = true
 for _, block in ipairs(BLOCKS) do allBack = allBack and on(block) end
 check(allBack, "BYPASS brings everything back")
+
+click(CELL_X, rowY(8))
+check(pcore.get("expr.p1") == 1, "the pedal starts on Volume")
+drag(KNOBS[2], KNOB_Y, KNOB_Y - 60)
+check(pcore.get("expr.p1") > 1 and draws(), "the EXPR row reassigns the pedal")
+click(LED_X, rowY(8))
+check(draws(), "EXPR has no LED to click")
 
 click(CELL_X, rowY(5))
 pcore.set("fx.type", 0)
