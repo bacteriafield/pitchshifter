@@ -2,7 +2,7 @@
 -- End-to-end check of the pcore Lua module: parameters, presets, save and load.
 -- ctest runs it (see src/gui/CMakeLists.txt); by hand:
 --
---   lua tests/pcore_smoke.lua build/lib --scratch     (from an empty directory)
+--   PITCHSHIFTER_DATA=. lua tests/pcore_smoke.lua build/lib --scratch     (from an empty directory)
 --
 -- It opens the audio device when there is one, and passes without it.
 -- It saves presets.txt in the current directory, so it refuses to run where
@@ -12,6 +12,7 @@
 local moddir = assert(arg[1], "usage: lua pcore_smoke.lua <directory with pcore.so> [--scratch]")
 package.cpath = moddir .. "/?.so;" .. moddir .. "/?.dll;" .. package.cpath
 
+assert(os.getenv("PITCHSHIFTER_DATA") == ".", "run with PITCHSHIFTER_DATA=. or this would write to your own presets")
 if arg[2] == "--scratch" then
     os.remove("presets.txt")
 elseif io.open("presets.txt") then
@@ -29,6 +30,8 @@ check(not pcall(p.set, "comp.on", 1), "set before open is an error")
 check(#p.voices() == 12 and p.voices()[5] == "Monster", "12 voices, #5 = Monster")
 check(#p.effects() == 12 and p.effects()[12] == "Whammy", "12 effects, #12 = Whammy")
 check(#p.delays() == 2 and p.delays()[2] == "Analog", "2 delay types")
+check(#p.reverbs() == 8 and p.reverbs()[2] == "Plate", "8 reverb types")
+check(p.pedal_targets()[1] == "Off" and p.pedal_targets()[2] == "Volume", "pedal targets")
 
 local audioOk, audioErr = p.open{ rate = 48000, block = 512, inputs = 1, outputs = 2 }
 print("    audio: " .. (audioOk and "running" or ("not available (" .. tostring(audioErr) .. ")")))
@@ -80,6 +83,9 @@ if audioOk then
 else
     check(path == nil and #recErr > 0, "no recording without audio (" .. recErr .. ")")
 end
+
+check(p.set("voice.type", 4) and p.get("voice.drive") == 10, "picking a voice shows that voice's drive")
+check(p.pedal(0.5) and p.get("out.level") == 0, "the pedal moves without touching the preset")
 
 p.close()
 check(not pcall(p.get, "comp.on"), "calls after close are errors")

@@ -94,6 +94,12 @@ stop                finish the recording
 
 Recordings go to `data/songs/` under the directory the program runs from, named after the date and time. The folders and file extensions are defined in `src/core/helpers/filesystem.h`.
 
+### Presets
+
+**STORE** (or `save <name>` at the prompt) keeps the current sound in one of 40 user presets. They live in `~/.local/share/pitchshifter/presets.txt` (`~/Library/Application Support/PitchShifter` on macOS, `%APPDATA%\PitchShifter` on Windows; `PITCHSHIFTER_DATA` picks another folder). A `presets.txt` from an older version, in the current directory, is read until the first save.
+
+Each preset can give the expression pedal up to three parameters, with a minimum and a maximum for each: the EXPR row of the panel.
+
 ## How to contributing
 Pull request are ever welcome. For major changes, please open an issue to discuss your proposal and what you'd like to change.
 

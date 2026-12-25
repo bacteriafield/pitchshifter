@@ -7,6 +7,7 @@
 
 #include "core/audio/vocal_chain.h"
 
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <sstream>
@@ -65,7 +66,7 @@ int main() {
     const Preset mix{ "All Seven", {
         { "comp.on", 1 }, { "comp.threshold", -24 }, { "comp.ratio", 6 },
         { "voice.on", 1 }, { "voice.type", Voice::Grunge },
-        { "eq.on", 1 }, { "eq.band5", 9 },
+        { "eq.on", 1 }, { "eq.peak_db", 9 },
         { "gate.on", 1 }, { "gate.threshold", -40 },
         { "fx.on", 1 }, { "fx.type", VocalChain::FxTremolo }, { "fx.rate", 7 }, { "fx.depth", 0.9f },
         { "delay.on", 1 }, { "delay.time_ms", 250 }, { "delay.feedback", 0.4f }, { "delay.mix", 0.35f },
@@ -95,6 +96,70 @@ int main() {
     std::vector<Preset> parsed;
     check(PresetBank::parse(file, parsed) && parsed.size() == 1, "the preset's text form parses");
     check(!parsed.empty() && difference(all, render(parsed[0])) < 0.001, "a saved preset renders the same");
+
+    const auto gated = [](float release) {
+        return render(Preset{ "Gate", { { "gate.on", 1 }, { "gate.threshold", -40 }, { "gate.release", release } } });
+    };
+    check(difference(gated(5), gated(1000)) > 0.0001, "the gate's RELEASE is heard");
+
+    for (int t = 0; t < Reverb::TypeCount; ++t) {
+        Preset p{ "Reverb", { { "reverb.on", 1 }, { "reverb.type", static_cast<float>(t) },
+                              { "reverb.decay", 0.99f }, { "reverb.mix", 1 } } };
+        const auto wet = render(p);
+        Preset other = p;
+        other.values["reverb.type"] = static_cast<float>((t + 1) % Reverb::TypeCount);
+        float peak = 0;
+        for (float v : wet) peak = std::max(peak, std::fabs(v));
+        check(sane(wet) && peak < 2.0f && difference(wet, render(other)) > 0.05,
+              std::string(Reverb::typeName(t)) + " reverb: stable at full decay, and its own sound");
+    }
+
+    // With no shift the pitch shifter must be a wire, or a Whammy at the heel warbles
+    const auto dry = render(Preset{ "Dry", {} });
+    const auto heel = render(Preset{ "Heel", { { "fx.on", 1 }, { "fx.type", VocalChain::FxWhammy }, { "fx.pedal", 0 } } });
+    check(difference(dry, heel) < 0.001, "Whammy with the pedal down leaves the voice alone");
+
+    // Where the decimal separator is a comma, presets must still read "0.35"
+    bool comma = false;
+    for (const char* name : { "pt_BR.UTF-8", "pt_BR.utf8", "de_DE.UTF-8", "fr_FR.UTF-8", "Portuguese_Brazil" })
+        if (!comma && std::setlocale(LC_ALL, name)) comma = *std::localeconv()->decimal_point == ',';
+    std::stringstream text;
+    PresetBank::write(text, PresetBank::factory());
+    std::vector<Preset> back;
+    std::string why;
+    bool same = PresetBank::parse(text, back, &why) && back.size() == PresetBank::factory().size();
+    for (size_t i = 0; same && i < back.size(); ++i) same = back[i].values == PresetBank::factory()[i].values;
+    check(same, std::string("presets come back exactly, ") + (comma ? "with a decimal comma " : "(no such language here) ") + why);
+    std::setlocale(LC_ALL, "C");
+
+    // The expression pedal moves what the preset assigned, and only while it plays
+    {
+        VocalChain chain(48000);
+        chain.prepare(48000, 512, 1, 1);
+        std::vector<float> in(512, 0.25f), out(512);
+        const auto level = [&] {
+            const float* ip[1] = { in.data() };
+            float* op[1] = { out.data() };
+            chain.process(ip, op, 512);
+            return out.back();
+        };
+        chain.loadPreset(Preset{ "Pedal", {} });
+        check(level() == 0.25f, "a loaded preset starts at full volume");
+        const auto before = chain.snapshot("x").values;
+        chain.setPedal(0);
+        check(level() == 0.0f, "the pedal is a volume pedal out of the box");
+        check(chain.snapshot("x").values == before,
+              "moving it does not change the preset");
+        chain.set("expr.p1", 2);   // Input Gain, -24 .. 24 dB
+        check(level() == 0.25f, "a reassigned slot gives the volume back");
+        chain.set("expr.min1", 0.5f);
+        chain.setPedal(0);
+        check(std::fabs(level() - 0.25f) < 1e-4f, "MIN is where the heel ends: 0 dB");
+        chain.setPedal(1);
+        check(level() > 3.0f, "MAX is where the toe ends: +24 dB");
+        chain.loadPreset(Preset{ "Pedal", {} });
+        check(level() == 0.25f, "another preset starts clean");
+    }
 
     std::printf(failures ? "mix check FAILED (%d)\n" : "mix check OK\n", failures);
     return failures != 0;

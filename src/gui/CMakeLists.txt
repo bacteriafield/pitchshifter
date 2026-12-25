@@ -114,7 +114,6 @@ if(LUA_EXECUTABLE AND NOT WIN32)
         set(RUN_GUI_IN_ALL ALL)
     endif()
 
-    # Runs from the repository root, where presets.txt lives
     add_custom_target(run-gui ${RUN_GUI_IN_ALL}
         COMMAND ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/pitchshifter-gui || true
         DEPENDS pcore
@@ -137,4 +136,5 @@ if(LUA_EXECUTABLE AND BUILD_TESTS)
         COMMAND ${LUA_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/panel_smoke.lua $<TARGET_FILE_DIR:pcore> ${CMAKE_CURRENT_SOURCE_DIR}/main.lua --scratch
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/panel_smoke
     )
+    set_tests_properties(pcore_smoke panel_smoke PROPERTIES ENVIRONMENT PITCHSHIFTER_DATA=.)
 endif()

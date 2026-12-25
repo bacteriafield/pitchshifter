@@ -41,7 +41,8 @@
 --   STORE                           save the current sound as a user preset
 --   AUDIO                           choose the input, the output and the recording format
 --   REC                             record what you hear to data/songs/, and again to stop
---   expression pedal (drag)         volume, or pitch when the effect is Whammy
+--   expression pedal (drag)         what the EXPR row assigns to it (volume, out of the
+--                                   box), or pitch when the effect is Whammy
 --
 
 local here = (arg and arg[0] or ""):match("^(.*)[/\\]") or "."
@@ -75,10 +76,9 @@ local cv, W, H = draw.cv, draw.W, draw.H
 local audioOk, audioErr, presetErr = pcore.open{ rate = 48000, block = 512, inputs = 1, outputs = 2 }
 
 local VOICES, EFFECTS, DELAYS = pcore.voices(), pcore.effects(), pcore.delays()
-local WHAMMY = -1
-for i, name in ipairs(EFFECTS) do
-    if name == "Whammy" then WHAMMY = i - 1 end
-end
+local REVERBS, TARGETS = pcore.reverbs(), pcore.pedal_targets()
+local WHAMMY = #EFFECTS - 1
+assert(EFFECTS[WHAMMY + 1] == "Whammy")
 
 ------------------------------------------------------------------------------
 -- The matrix: one row per block of the Vocal 300 signal path, up to four
@@ -118,8 +118,8 @@ local ROWS = {
         { "MIX", "voice.mix", 0, 1, "pct" } } },
     { name = "EQ", on = "eq.on", knobs = {
         { "LOW", "eq.band0", -20, 20, "%+.0fdB" },
-        { "MID", "eq.band5", -20, 20, "%+.0fdB" },
-        { "PRES", "eq.band7", -20, 20, "%+.0fdB" },
+        { "MID", "eq.peak_db", -20, 20, "%+.0fdB" },
+        { "M.FREQ", "eq.peak_hz", 200, 5000, "%.0fHz", curve = "log" },
         { "HIGH", "eq.band9", -20, 20, "%+.0fdB" } } },
     { name = "GATE", on = "gate.on", knobs = {
         { "THRESH", "gate.threshold", -90, 0, "%.0fdB" },
@@ -132,9 +132,11 @@ local ROWS = {
         { "FDBK", "delay.feedback", 0, 1, "pct" },
         { "MIX", "delay.mix", 0, 1, "pct" } } },
     { name = "REVERB", on = "reverb.on", knobs = {
-        { "TIME", "reverb.time_s", 0.05, 1.5, "%.2fs" },
+        { "TYPE", "reverb.type", 0, #REVERBS - 1, "reverb", step = 1 },
         { "DECAY", "reverb.decay", 0, 0.99, "pct" },
+        { "DAMP", "reverb.damping", 0, 1, "pct" },
         { "MIX", "reverb.mix", 0, 1, "pct" } } },
+    { name = "EXPR", knobs = "expr" },   -- no LED: it is not a block of sound
 }
 
 local MASTER = { "MASTER", "out.level", -24, 12, "%+.0fdB" }
@@ -154,6 +156,7 @@ local state = {
     pedal = 1,        -- expression pedal, 0 heel .. 1 toe
     msg = nil, msgTicks = 0,
     scroll = 0, tick = 0,
+    slot = 1,         -- which of the pedal's three assignments the EXPR row edits
     relayouts = 0,
     format = 1,       -- recording format, an index into pcore.formats()
     recording = nil,  -- seconds recorded so far
@@ -165,6 +168,13 @@ local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
 local function rowKnobs(i)
     local r = ROWS[i]
+    if r.knobs == "expr" then
+        local n = state.slot
+        return { { "PEDAL", "slot", 1, 3, "%.0f", step = 1 },
+                 { "TO", "expr.p" .. n, 0, #TARGETS - 1, "target", step = 1 },
+                 { "MIN", "expr.min" .. n, 0, 1, "pct" },
+                 { "MAX", "expr.max" .. n, 0, 1, "pct" } }
+    end
     if r.knobs ~= "fx" then return r.knobs end
     local list = { FX_TYPE }
     for _, k in ipairs(FX_KNOBS[math.floor((state.vals["fx.type"] or 0) + 0.5)] or {}) do
@@ -180,6 +190,8 @@ local function fmt(k, v)
     if f == "voice" then return VOICES[i] or "?" end
     if f == "fx" then return EFFECTS[i] or "?" end
     if f == "delay" then return DELAYS[i] or "?" end
+    if f == "reverb" then return REVERBS[i] or "?" end
+    if f == "target" then return TARGETS[i] or "?" end
     if f == "pct" then return string.format("%.0f%%", v * 100) end
     return string.format(f, v)
 end
@@ -207,19 +219,19 @@ local function say(text, ticks)
     state.msg, state.msgTicks = text, ticks or 14
 end
 
+-- What the engine has, plus the one knob that is only about the panel.
+local function refreshValues()
+    state.vals = pcore.values()
+    state.vals.slot = state.slot
+end
+
 local function setParam(path, v)
+    if path == "slot" then state.slot, state.vals.slot = v, v return end
     if pcore.set(path, v) then state.vals[path] = v end
 end
 
 local function whammyActive()
     return (state.vals["fx.on"] or 0) >= 0.5 and math.floor((state.vals["fx.type"] or 0) + 0.5) == WHAMMY
-end
-
--- The pedal is a volume pedal in front of MASTER, unless the effect is Whammy.
-local function applyOutput()
-    local db = state.master
-    if not whammyActive() then db = db + (state.pedal - 1) * 30 end
-    setParam("out.level", clamp(db, -24, 24))
 end
 
 local function loadPreset(i)
@@ -228,9 +240,9 @@ local function loadPreset(i)
     state.cur = (i - 1) % n + 1
     state.bypassed, state.bypassSaved = false, nil
     pcore.load(state.cur)
-    state.vals = pcore.values()
+    refreshValues()
     state.master = state.vals["out.level"] or 0
-    state.pedal = 1
+    state.pedal = whammyActive() and state.vals["fx.pedal"] or 1
     state.msg, state.scroll = nil, 0
 end
 
@@ -238,8 +250,10 @@ local function toggleBypass()
     if not state.bypassed then
         state.bypassSaved = {}
         for _, r in ipairs(ROWS) do
-            state.bypassSaved[r.on] = state.vals[r.on] or 0
-            setParam(r.on, 0)
+            if r.on then
+                state.bypassSaved[r.on] = state.vals[r.on] or 0
+                setParam(r.on, 0)
+            end
         end
         state.bypassed = true
     else
@@ -251,10 +265,10 @@ end
 
 local function toggleBlock(i)
     local path = ROWS[i].on
+    if not path then return end
     if state.bypassed then state.bypassed, state.bypassSaved = false, nil end
     local on = (state.vals[path] or 0) >= 0.5
     setParam(path, on and 0 or 1)
-    if path == "fx.on" then applyOutput() end
     say(ROWS[i].name:sub(1, 2) .. (on and " OFF" or " ON"))
 end
 
@@ -272,7 +286,7 @@ end
 local function turnKnob(key, t)
     if key == "master" then
         state.master = toValue(MASTER, t)
-        applyOutput()
+        setParam("out.level", state.master)
         say(fmt(MASTER, state.master))
         return
     end
@@ -282,8 +296,7 @@ local function turnKnob(key, t)
     if state.vals[k[2]] ~= v then
         setParam(k[2], v)
         if k[2] == "fx.type" or k[2] == "voice.type" then
-            state.vals = pcore.values()   -- a new type loads its own settings
-            applyOutput()
+            refreshValues()   -- a new type loads its own settings
         end
     end
     say(fmt(k, v))
@@ -291,32 +304,34 @@ end
 
 local function setPedal(p)
     state.pedal = clamp(p, 0, 1)
+    pcore.pedal(state.pedal)
     if whammyActive() then
-        setParam("fx.pedal", state.pedal)
+        state.vals["fx.pedal"] = state.pedal
         say(string.format("WHAM%02d", math.floor(state.pedal * 99 + 0.5)))
     else
-        applyOutput()
-        say(string.format("VOL%3d", math.floor(state.pedal * 100 + 0.5)))
+        say(string.format("EXP%3d", math.floor(state.pedal * 100 + 0.5)))
     end
 end
 
 local function store()
     local cur = state.presets[state.cur]
-    local name = iup.GetText("Store preset", cur and cur.name or "My Preset")
-    if not name or name == "" then return end
+    -- One line, where Enter means OK. iup.GetText is a multi-line editor: Enter
+    -- added a line break to the name, and no such name can be stored.
+    local ok, name = iup.GetParam("Store preset", nil, "Name: %s\n", cur and cur.name or "My Preset")
+    if not ok or ok == 0 then return end
+    name = name:gsub("%c", " "):match("^%s*(.-)%s*$")
+    if name == "" then return end
 
-    -- Store the sound, not the moment: no pedal volume and no bypass in the preset.
-    pcore.set("out.level", state.master)
+    -- Store the sound, not the moment: no bypass in the preset.
     if state.bypassed then
         for path, v in pairs(state.bypassSaved) do pcore.set(path, v) end
     end
-    local ok, err, index = pcore.save(name)
+    local stored, err, index = pcore.save(name)
     if state.bypassed then
         for path in pairs(state.bypassSaved) do pcore.set(path, 0) end
     end
-    applyOutput()
 
-    if not ok then
+    if not stored then
         iup.Message("Store preset", tostring(err))
         return
     end

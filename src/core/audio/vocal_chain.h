@@ -86,7 +86,7 @@ namespace PCore {
         // --- control thread only -------------------------------------------
         //
         // "block.param", e.g. "comp.threshold", "fx.type", "delay.on".
-        // Blocks: in, comp, voice, eq, gate, fx, delay, reverb, out.
+        // Blocks: in, comp, voice, eq, gate, fx, delay, reverb, expr, out.
         // Returns false for an unknown block or when the queue is full.
         //
         bool set(const std::string& path, float value);
@@ -94,6 +94,22 @@ namespace PCore {
 
         // Reset every block to PresetBank::defaults(), then apply the preset.
         bool loadPreset(const Preset& preset);
+
+        // --- expression pedal ----------------------------------------------
+        //
+        // Each preset gives the pedal up to three parameters (expr.p1 .. p3, a
+        // PedalTarget) and a range for each (expr.min1, expr.max1: 0 .. 1 of the
+        // parameter's own range). Moving it changes the sound but not get() or
+        // snapshot(), so a stored preset never depends on where the foot was.
+        //
+        static constexpr int kPedalSlots = 3;
+        struct PedalTarget { const char* name; const char* path; float lo, hi; };
+        static const std::vector<PedalTarget>& pedalTargets();   // [0] is "Off"
+
+        // 0 heel .. 1 toe. While the effect is Whammy the pedal bends the pitch
+        // instead of changing the volume, as on the unit.
+        bool setPedal(float position);
+        bool whammyActive() const;
 
         // Everything set since the last load, ready to store as a preset.
         Preset snapshot(const std::string& name) const;
@@ -112,6 +128,7 @@ namespace PCore {
 
         float inLevel_  = 1.0f;
         float outLevel_ = 1.0f;
+        float pedalGain_ = 1.0f;
         bool on_[BlockCount] = {};
         int fxType_ = FxChorus;
         float pedal_ = 0.0f;
@@ -138,6 +155,8 @@ namespace PCore {
 
         std::vector<float> bufA_, bufB_;
 
+        bool push(const std::string& path, float value);   // to the audio thread only
+        bool releasePedal(int slot);
         static bool known(const std::string& path);
         void apply(const char* path, float value);   // audio thread
         void setFxType(int type);

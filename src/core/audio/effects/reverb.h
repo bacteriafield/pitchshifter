@@ -27,38 +27,56 @@
 #define REVERB_H
 
 #include "../audio_node.h"
+#include "dsp.h"
 
-#include <cstddef>
-#include <vector>
 #include <string>
-#include <cmath>
+#include <vector>
 
 namespace PCore {
+    //
+    // The eight reverbs printed on the Vocal 300. One feedback delay network --
+    // eight delay lines that feed each other -- sized and damped per type. The
+    // names are DigiTech's; the settings are ours, each built to sound like
+    // its name.
+    //
     class Reverb : public AudioNode {
-        private:
-		    //State
-            std::vector<float> dBuffer_;
-            size_t writePos_ = 0;
-            
-			// Params
-			int   sampleRate_ = 44100;
-			float decay_      = 0.5f;   // 0..0.99
-			float mix_        = 0.3f;   // 0..1
-			float baseTime_   = 0.35f;  // time base s (to tap 1)
-			// Relation between taps (on multi)
-			float t2mul_      = 2.0f;
-			float t3mul_      = 3.0f;
+    public:
+        enum Type { Hall, Plate, Room, Chamber, Garage, Church, Arena, Space, TypeCount };
 
-			// Helpers
-			inline size_t secToSamples(float sec) const {
-				return static_cast<size_t>(std::max(1, (int)std::lround(sec * sampleRate_)));
-			}
+        static const char* typeName(int type);
 
-        public:
-            explicit Reverb(int sampleRate);
-			void prepare(int sr, int block, int inCh, int outCh) override;
-            void process(const float* const* in, float* const* out, unsigned long frames) override;
-            void setParameters(const std::string &param, float value);
+        explicit Reverb(int sampleRate);
+
+        void prepare(int sampleRate, int maxBlock, int inChans, int outChans) override;
+        void process(const float* const* in, float* const* out, unsigned long frames) override;
+
+        // "type", "decay" 0 .. 0.99 (of the type's longest tail),
+        // "damping" 0 .. 1 (how fast the highs die), "mix" 0 .. 1
+        void setParameters(const std::string& param, float value);
+
+    private:
+        static constexpr int kLines = 8;
+        static constexpr int kDiffusers = 3;
+
+        int sampleRate_;
+        int type_ = Hall;
+        float decay_ = 0.5f;
+        float damping_ = 0.4f;
+        float mix_ = 0.25f;
+
+        dsp::DelayLine pre_;
+        dsp::DelayLine diffuser_[kDiffusers];
+        dsp::DelayLine line_[kLines];
+        float lp_[kLines] = {};      // damping filter state
+
+        float preSamples_ = 0.0f;
+        float diffuserSamples_[kDiffusers] = {};
+        float lineSamples_[kLines] = {};
+        float feedback_[kLines] = {};
+        float lpCoeff_ = 1.0f;
+        float inputGain_ = 0.35f;
+
+        void recalculate();
     };
 }
 

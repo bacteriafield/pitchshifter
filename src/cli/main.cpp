@@ -48,8 +48,6 @@ extern "C" {
 #include <unistd.h>
 #endif
 
-static const char* kUserPresets = "presets.txt";
-
 // Factory presets first, then user presets: the numbering the commands use.
 static std::vector<const PCore::Preset*> allPresets(const PCore::PresetBank& bank) {
     std::vector<const PCore::Preset*> list;
@@ -76,6 +74,7 @@ static void printHelp() {
         "  voices              list voice characters\n"
         "  fx                  list effect types\n"
         "  set <path> <value>  e.g. set voice.type 4, set delay.time_ms 250\n"
+        "  pedal <0..1>        move the expression pedal, 0 heel, 1 toe\n"
         "  save <name>         save the current settings as a user preset\n"
         "  devices             list audio interfaces, * marks the ones in use\n"
         "  input <id>          take the input from that interface, or 'default'\n"
@@ -184,10 +183,10 @@ int main(int argc, char** argv) {
 
     PCore::PresetBank bank;
     std::string loadErr;
-    if (bank.load(kUserPresets, &loadErr))
-        std::cout << "loaded user presets from " << kUserPresets << "\n";
-    else
-        logger_log(logger, Info, "Main", "Presets", loadErr.c_str());
+    if (!bank.loadUser(&loadErr)) {
+        logger_log(logger, Error, "Main", "Presets", loadErr.c_str());
+        std::cerr << "user presets not loaded: " << loadErr << "\n";
+    }
 
     engine.chain().loadPreset(PCore::PresetBank::factory().front());
 
@@ -239,13 +238,20 @@ int main(int argc, char** argv) {
             continue;
         }
 
+        if (cmd == "pedal") {
+            float position = 0.0f;
+            if (!(in >> position)) { std::cout << "usage: pedal <0..1>\n"; continue; }
+            engine.chain().setPedal(position);
+            continue;
+        }
+
         if (cmd == "save") {
             std::string name;
             std::getline(in >> std::ws, name);
             if (name.empty()) { std::cout << "usage: save <name>\n"; continue; }
 
             std::string saveErr;
-            if (bank.store(engine.chain().snapshot(name), &saveErr) && bank.save(kUserPresets, &saveErr))
+            if (bank.store(engine.chain().snapshot(name), &saveErr) && bank.saveUser(&saveErr))
                 std::cout << "saved '" << name << "'\n";
             else
                 std::cout << saveErr << "\n";

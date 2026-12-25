@@ -95,8 +95,11 @@ namespace PCore {
 
                 st.line.write(x);
 
-                const float d1 = st.line.read(base - static_cast<float>(i)  * step_) * std::sin(angle);
-                const float d2 = st.line.read(base - static_cast<float>(ni) * step_) * std::cos(angle);
+                const float s = std::sin(angle);
+                const float w = s * s;
+
+                const float d1 = st.line.read(base - static_cast<float>(i)  * step_) * w;
+                const float d2 = st.line.read(base - static_cast<float>(ni) * step_) * (1.0f - w);
 
                 outp[f] = dsp::lerp(mix_, x, d1 + d2);
             }

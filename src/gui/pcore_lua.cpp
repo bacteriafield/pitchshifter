@@ -47,12 +47,10 @@ extern "C" {
 
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <string>
 
 namespace {
 
-    constexpr const char* kUserPresetFile = "presets.txt";
     constexpr const char* kBoxType = "pcore.engine";
 
     struct Engine {
@@ -128,8 +126,8 @@ namespace {
             box(L) = e;
 
             std::string err;
-            if (std::ifstream(kUserPresetFile) && !e->bank.load(kUserPresetFile, &err))
-                std::snprintf(presetErr, sizeof presetErr, "%s: %s", kUserPresetFile, err.c_str());
+            if (!e->bank.loadUser(&err))
+                std::snprintf(presetErr, sizeof presetErr, "presets: %s", err.c_str());
 
             err.clear();
             audioOk = e->driver.initialize(cfg, &PCore::AudioEngine::driverCallback, &e->engine, &err) &&
@@ -247,7 +245,7 @@ namespace {
         {
             const std::string n(name);
             std::string why;
-            if (e.bank.store(e.engine.chain().snapshot(n), &why) && e.bank.save(kUserPresetFile, &why)) {
+            if (e.bank.store(e.engine.chain().snapshot(n), &why) && e.bank.saveUser(&why)) {
                 const auto& user = e.bank.user();
                 for (size_t i = 0; i < user.size(); ++i)
                     if (user[i].name == n)
@@ -389,6 +387,22 @@ namespace {
         return 3;
     }
 
+    int l_reverbs(lua_State* L) { return pushNames(L, PCore::Reverb::TypeCount, &PCore::Reverb::typeName); }
+    int l_pedal_targets(lua_State* L) {
+        return pushNames(L, static_cast<int>(PCore::VocalChain::pedalTargets().size()),
+                         [](int i) { return PCore::VocalChain::pedalTargets()[i].name; });
+    }
+
+    // pcore.pedal(position) -> ok     0 heel .. 1 toe
+    int l_pedal(lua_State* L) {
+        Engine& e = need(L);
+        const float position = static_cast<float>(luaL_checknumber(L, 1));
+        const bool ok = e.engine.chain().setPedal(position);
+        e.pump();
+        lua_pushboolean(L, ok);
+        return 1;
+    }
+
     // pcore.latency() -> input_ms, output_ms
     int l_latency(lua_State* L) {
         Engine& e = need(L);
@@ -404,6 +418,7 @@ extern "C" int luaopen_pcore(lua_State* L) {
         { "set", l_set },         { "get", l_get },         { "values", l_values },
         { "presets", l_presets }, { "load", l_load },       { "save", l_save },
         { "voices", l_voices },   { "effects", l_effects }, { "delays", l_delays },
+        { "reverbs", l_reverbs }, { "pedal_targets", l_pedal_targets }, { "pedal", l_pedal },
         { "latency", l_latency },
         { "devices", l_devices }, { "select", l_select },
         { "formats", l_formats }, { "record", l_record },

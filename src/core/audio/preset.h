@@ -64,6 +64,12 @@ namespace PCore {
         // Add a user preset, or replace the one with the same name.
         bool store(const Preset& preset, std::string* err = nullptr);
 
+        // The user presets' own file, the same wherever the program runs from:
+        // $PITCHSHIFTER_DATA, or the system's folder for application data.
+        static std::string userFile();
+        bool loadUser(std::string* err = nullptr);   // true when there is none yet
+        bool saveUser(std::string* err = nullptr) const { return save(userFile(), err); }
+
         bool load(const std::string& file, std::string* err = nullptr);
         bool save(const std::string& file, std::string* err = nullptr) const;
 
