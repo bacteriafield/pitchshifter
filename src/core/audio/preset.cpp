@@ -243,6 +243,26 @@ namespace PCore {
         return v ? v : "";
     }
 
+#if !defined(_WIN32)
+    // The user's documents folder. On Linux its name follows the language
+    // ("Documentos"), and the desktop writes down which one it is.
+    static std::filesystem::path documents(const std::string& home) {
+        namespace fs = std::filesystem;
+#if !defined(__APPLE__)
+        const std::string config = environment("XDG_CONFIG_HOME");
+        std::ifstream dirs((config.empty() ? fs::path(home) / ".config" : fs::path(config)) / "user-dirs.dirs");
+        const std::string key = "XDG_DOCUMENTS_DIR=\"";
+        for (std::string line; std::getline(dirs, line);) {
+            if (line.compare(0, key.size(), key) != 0) continue;
+            std::string value = line.substr(key.size(), line.find('"', key.size()) - key.size());
+            if (value.compare(0, 6, "$HOME/") == 0) value = home + value.substr(5);
+            if (fs::path(value).is_absolute()) return value;
+        }
+#endif
+        return fs::path(home) / "Documents";
+    }
+#endif
+
     std::string PresetBank::userFile() {
         namespace fs = std::filesystem;
         fs::path dir;
@@ -251,23 +271,34 @@ namespace PCore {
 #if defined(_WIN32)
         else if (const std::string appData = environment("APPDATA"); !appData.empty())
             dir = fs::path(appData) / "PitchShifter";
-#elif defined(__APPLE__)
-        else if (const std::string home = environment("HOME"); !home.empty())
-            dir = fs::path(home) / "Library/Application Support/PitchShifter";
 #else
-        else if (const std::string data = environment("XDG_DATA_HOME"); !data.empty())
-            dir = fs::path(data) / "pitchshifter";
         else if (const std::string home = environment("HOME"); !home.empty())
-            dir = fs::path(home) / ".local/share/pitchshifter";
+            dir = documents(home) / "pitchshifter" / "presets";
 #endif
         return (dir / USER_PRESETS_FILE).string();
     }
 
     bool PresetBank::loadUser(std::string* err) {
-        // Older versions kept the file in whatever directory they ran from
+        namespace fs = std::filesystem;
+        std::vector<std::string> files = { userFile() };
+        // Older versions kept the file in the folder for application data, and
+        // before that in whatever directory they ran from
+#if !defined(_WIN32)
+        if (const std::string home = environment("HOME"); !home.empty() && environment("PITCHSHIFTER_DATA").empty()) {
+#if defined(__APPLE__)
+            const fs::path old = fs::path(home) / "Library/Application Support/PitchShifter";
+#else
+            const std::string data = environment("XDG_DATA_HOME");
+            const fs::path old = (data.empty() ? fs::path(home) / ".local/share" : fs::path(data)) / "pitchshifter";
+#endif
+            files.push_back((old / USER_PRESETS_FILE).string());
+        }
+#endif
+        files.push_back(USER_PRESETS_FILE);
+
         std::error_code ignored;
-        for (const std::string& file : { userFile(), std::string(USER_PRESETS_FILE) })
-            if (std::filesystem::exists(file, ignored)) return load(file, err);
+        for (const std::string& file : files)
+            if (fs::exists(file, ignored)) return load(file, err);
         return true;
     }
 
