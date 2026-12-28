@@ -44,11 +44,10 @@ extern "C" {
 #include <process.h>
 #include <windows.h>
 #else
+#include <csignal>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
-
-static const char* kUserPresets = "presets.txt";
 
 // Factory presets first, then user presets: the numbering the commands use.
 static std::vector<const PCore::Preset*> allPresets(const PCore::PresetBank& bank) {
@@ -76,6 +75,7 @@ static void printHelp() {
         "  voices              list voice characters\n"
         "  fx                  list effect types\n"
         "  set <path> <value>  e.g. set voice.type 4, set delay.time_ms 250\n"
+        "  pedal <0..1>        move the expression pedal, 0 heel, 1 toe\n"
         "  save <name>         save the current settings as a user preset\n"
         "  devices             list audio interfaces, * marks the ones in use\n"
         "  input <id>          take the input from that interface, or 'default'\n"
@@ -118,39 +118,34 @@ static void stopRecording(PCore::Recorder& rec) {
         std::cout << "warning: the disk fell behind, " << rec.droppedFrames() << " frames are missing\n";
 }
 
-// Runs the front panel until its window closes. False if it couldn't start: no
-// launcher, no iuplua, no display.
+// Runs the front panel until its window closes. False if it couldn't start: not
+// installed, or no display.
 static bool openPanel(char** argv) {
 #ifdef _WIN32
     (void)argv;
-
-    // No launcher script here: a private Lua and every DLL the panel needs sit beside this exe.
     char path[MAX_PATH];
     const DWORD n = GetModuleFileNameA(nullptr, path, MAX_PATH);
     if (n == 0 || n == MAX_PATH) return false;
     std::string dir(path, n);
     dir.erase(dir.rfind('\\'));
-
-    _putenv_s("LUA_CPATH", (dir + "\\?.dll").c_str());
-    const std::string lua = dir + "\\pitchshifter-lua.exe";
-    const std::string script = "\"" + dir + "\\..\\share\\pitchshifter\\main.lua\"";
-    return _spawnl(_P_WAIT, lua.c_str(), "pitchshifter-lua", script.c_str(), nullptr) == 0;
+    return _spawnl(_P_WAIT, (dir + "\\pitchshifter-gui.exe").c_str(), "pitchshifter-gui", nullptr) == 0;
 #else
-    // The pitchshifter-gui launcher, beside this binary
+    // Beside this binary
     const std::string self(argv[0]);
     const size_t slash = self.rfind('/');
-    const std::string launcher = (slash == std::string::npos ? "" : self.substr(0, slash + 1)) + "pitchshifter-gui";
+    const std::string program = (slash == std::string::npos ? "" : self.substr(0, slash + 1)) + "pitchshifter-gui";
 
     const pid_t pid = fork();
     if (pid < 0) return false;
     if (pid == 0) {
-        execvp(launcher.c_str(), argv);
+        execvp(program.c_str(), argv);
         _exit(127);
     }
 
     int status = 0;
     waitpid(pid, &status, 0);
-    return !(WIFEXITED(status) && WEXITSTATUS(status) != 0);
+    if (WIFEXITED(status)) return WEXITSTATUS(status) == 0;
+    return WTERMSIG(status) != SIGABRT;   // how Qt ends when there is no display
 #endif
 }
 
@@ -184,10 +179,10 @@ int main(int argc, char** argv) {
 
     PCore::PresetBank bank;
     std::string loadErr;
-    if (bank.load(kUserPresets, &loadErr))
-        std::cout << "loaded user presets from " << kUserPresets << "\n";
-    else
-        logger_log(logger, Info, "Main", "Presets", loadErr.c_str());
+    if (!bank.loadUser(&loadErr)) {
+        logger_log(logger, Error, "Main", "Presets", loadErr.c_str());
+        std::cerr << "user presets not loaded: " << loadErr << "\n";
+    }
 
     engine.chain().loadPreset(PCore::PresetBank::factory().front());
 
@@ -239,13 +234,20 @@ int main(int argc, char** argv) {
             continue;
         }
 
+        if (cmd == "pedal") {
+            float position = 0.0f;
+            if (!(in >> position)) { std::cout << "usage: pedal <0..1>\n"; continue; }
+            engine.chain().setPedal(position);
+            continue;
+        }
+
         if (cmd == "save") {
             std::string name;
             std::getline(in >> std::ws, name);
             if (name.empty()) { std::cout << "usage: save <name>\n"; continue; }
 
             std::string saveErr;
-            if (bank.store(engine.chain().snapshot(name), &saveErr) && bank.save(kUserPresets, &saveErr))
+            if (bank.store(engine.chain().snapshot(name), &saveErr) && bank.saveUser(&saveErr))
                 std::cout << "saved '" << name << "'\n";
             else
                 std::cout << saveErr << "\n";

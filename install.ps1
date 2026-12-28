@@ -1,5 +1,5 @@
 # PitchShifter installer for Windows (Linux/macOS: install.sh).
-# Installs the release build from GitHub. The Lua/IUP front panel is not shipped for Windows.
+# Installs the release build from GitHub.
 #
 #   irm https://raw.githubusercontent.com/bacteriafield/pitchshifter/main/install.ps1 | iex
 #   .\install.ps1 -Version v0.0.1 -Prefix C:\PitchShifter

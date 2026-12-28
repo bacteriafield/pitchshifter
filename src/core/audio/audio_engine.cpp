@@ -24,6 +24,7 @@
 */
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <memory>
 
@@ -98,6 +99,12 @@ namespace PCore {
         }
 
         self->recorder_.push(out, frames);
+
+        if (in && in[0]) {
+            float peak = self->inputPeak_.load(std::memory_order_relaxed);
+            for (unsigned long i = 0; i < frames; ++i) peak = std::max(peak, std::fabs(in[0][i]));
+            self->inputPeak_.store(peak, std::memory_order_relaxed);
+        }
         return IO::CallbackResult::Continue;
     }
 

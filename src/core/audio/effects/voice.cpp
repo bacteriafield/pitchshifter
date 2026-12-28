@@ -49,6 +49,11 @@ namespace PCore {
         return kRecipes[std::clamp(type, 0, TypeCount - 1)].name;
     }
 
+    float Voice::typeDefault(int type, const std::string& param) {
+        const Recipe& r = kRecipes[std::clamp(type, 0, TypeCount - 1)];
+        return param == "drive" ? r.driveDb : param == "level" ? r.levelDb : r.lpfHz;
+    }
+
     Voice::Voice(int sampleRate)
         : sampleRate_(sampleRate), r_(kRecipes[TubePre]), pitch_(sampleRate) {
         recalculate();

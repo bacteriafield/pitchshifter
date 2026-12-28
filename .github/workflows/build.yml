@@ -24,20 +24,19 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y portaudio19-dev lua5.4 liblua5.4-dev rpm patchelf libgtk-3-0 xvfb
+          sudo apt-get install -y portaudio19-dev rpm xvfb \
+            qt6-base-dev qt6-declarative-dev libqt6opengl6-dev libgl-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-templates \
+            qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtqml-workerscript fonts-liberation
 
       - name: Dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install portaudio lua@5.4 gtk+3 pkgconf
-          # lua@5.4 is keg-only; Homebrew's plain "lua" is 5.5
-          echo "$(brew --prefix lua@5.4)/bin" >> "$GITHUB_PATH"
-          echo "CMAKE_PREFIX_PATH=$(brew --prefix lua@5.4)" >> "$GITHUB_ENV"
+          brew install portaudio qt pkgconf
 
       - name: Build
         run: |
-          pkg/fetch-iup.sh ${{ matrix.target }} iup-bundle
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_QT=OFF -DBUILD_TESTS=ON -DIUP_BUNDLE_DIR="$PWD/iup-bundle"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_QT=OFF -DBUILD_TESTS=ON
           cmake --build build --parallel
           test -x build/bin/pitchshifter-gui   # the GUI must be in the archive
 
@@ -83,14 +82,12 @@ jobs:
         with:
           msystem: UCRT64
 
-      # lua54, not lua: MSYS2's plain lua is 5.5 and IUP's DLLs need lua54.dll
       - name: Dependencies
-        run: pkg/retry.sh pacman --noconfirm -S --needed zip unzip mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,portaudio,lua54}
+        run: pkg/retry.sh pacman --noconfirm -S --needed zip unzip mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,portaudio,qt6-base,qt6-declarative}
 
       - name: Build
         run: |
-          pkg/fetch-iup.sh windows-x86_64 iup-bundle
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_QT=OFF -DBUILD_TESTS=ON "-DIUP_BUNDLE_DIR=$(cygpath -m "$PWD/iup-bundle")"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DENABLE_QT=OFF -DBUILD_TESTS=ON
           cmake --build build
 
       - name: Test
@@ -100,10 +97,11 @@ jobs:
         run: |
           dir=pitchshifter-windows-x86_64
           cmake --install build --prefix "$dir"
-          # Windows has no Lua. A private name, so installers that put every .exe on PATH don't shadow one.
-          cp "$(command -v lua5.4)" "$dir/bin/pitchshifter-lua.exe"
-          # Everything needs the MinGW runtime, PortAudio and Lua DLLs next to it
-          ldd "$dir/bin/PitchShifter.exe" "$dir/bin/pcore.dll" "$dir/bin/pitchshifter-lua.exe" | awk '/\/ucrt64\// {print $3}' | sort -u | xargs -r cp -t "$dir/bin"
+          # Qt's plugins and QML modules, then every DLL that they and the programs need
+          windeployqt6 --no-translations --qmldir src/gui/view "$dir/bin/pitchshifter-gui.exe"
+          # MSYS2's Qt looks for QML modules in ../share/qt6/qml; windeployqt puts them in qml/
+          printf '[Paths]\nPrefix=.\nPlugins=.\nQmlImports=qml\n' > "$dir/bin/qt.conf"
+          find "$dir/bin" \( -name '*.exe' -o -name '*.dll' \) -exec ldd {} + | awk '/\/ucrt64\// {print $3}' | sort -u | xargs -r cp -t "$dir/bin"
           zip -r "$dir.zip" "$dir"
 
       # Outside MSYS2, so only the bundled DLLs are there. No audio device on CI: the prompt exits right away.
@@ -119,7 +117,18 @@ jobs:
           $p = Start-Process $exe -PassThru -NoNewWindow -RedirectStandardInput empty.txt
           Start-Sleep 10
           if ($p.HasExited) { throw 'the front panel did not open' }
-          Stop-Process -Name pitchshifter-lua, PitchShifter -Force
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $shot.Save("$PWD\panel.png")
+          Stop-Process -Name pitchshifter-gui, PitchShifter -Force
+
+      # To see how the panel looks on Windows; release.yml leaves it out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-screenshot
+          path: panel.png
 
       - uses: actions/upload-artifact@v7
         with:

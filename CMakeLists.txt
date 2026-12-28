@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(PitchShifter VERSION 0.0.2 DESCRIPTION "An vocal 300 like" LANGUAGES C CXX)
+project(PitchShifter VERSION 1.0.0 DESCRIPTION "An vocal 300 like" LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,16 +33,15 @@ set(CORE_DIR ${SRC_DIR}/core)
 ##
 ##   src/core   PitchShifterCore   engine, effects, presets, PortAudio driver
 ##   src/cli    PitchShifter       command-line program
-##   src/gui    pcore.so           the engine as a Lua module, + pitchshifter-gui
+##   src/gui    pitchshifter-gui   the front panel, in QML
 ##
 #############################################################################
 
 option(ENABLE_QT   "Build the Qt object helpers (src/core/object.cpp)" ON)
 option(BUILD_CLI   "Build the PitchShifter command-line program" ON)
-option(BUILD_GUI   "Build the Lua/IUP front panel (needs Lua 5.4 headers)" ON)
+option(BUILD_GUI   "Build the front panel (needs Qt 6 Quick)" ON)
 option(BUILD_TESTS "Register the ctest checks" ON)
 option(OPEN_GUI_AFTER_BUILD "Open the front panel at the end of every build" ON)
-set(IUP_BUNDLE_DIR "" CACHE PATH "IUP runtime to install with the panel (see pkg/fetch-iup.sh)")
 
 set(VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set(VERSION_MINOR ${PROJECT_VERSION_MINOR})
@@ -158,6 +157,9 @@ set(CPACK_PACKAGE_CONTACT "bacteriafield <bacteriafield@users.noreply.github.com
 set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
 set(CPACK_DEBIAN_PACKAGE_SECTION sound)
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+# What the QML imports is loaded at run time, so no tool finds it by looking at the program
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-templates, qml6-module-qtquick-layouts, qml6-module-qtquick-window, qml6-module-qtqml-workerscript, fonts-liberation")
+set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtdeclarative")
 set(CPACK_RPM_PACKAGE_LICENSE MIT)
 set(CPACK_RPM_PACKAGE_GROUP Applications/Multimedia)
 set(CPACK_RPM_SPEC_MORE_DEFINE "%define _build_id_links none")

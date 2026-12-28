@@ -6,9 +6,9 @@ class Pitchshifter < Formula
   license "MIT"
 
   depends_on arch: :arm64
-  depends_on "gtk+3"
   depends_on :macos
   depends_on "portaudio"
+  depends_on "qt"
 
   def install
     prefix.install Dir["*"]
@@ -16,7 +16,6 @@ class Pitchshifter < Formula
 
   test do
     assert_predicate bin/"PitchShifter", :executable?
-    system lib/"pitchshifter/pitchshifter-lua", "-e",
-           "package.cpath = '#{lib}/pitchshifter/?.so'; assert(#require('pcore').voices() == 12)"
+    assert_predicate bin/"pitchshifter-gui", :executable?
   end
 end

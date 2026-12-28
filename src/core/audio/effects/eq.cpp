@@ -60,6 +60,8 @@ namespace PCore {
             param[4] >= '0' && param[4] <= '9') {
             setBandGain(param[4] - '0', value);
         }
+        else if (param == "peak_db") { peakDb_ = std::clamp(value, -kMaxDb, kMaxDb); recalculate(); }
+        else if (param == "peak_hz") { peakHz_ = std::clamp(value, 200.0f, 5000.0f); recalculate(); }
         else if (param == "low")  setBandGain(0, value);
         else if (param == "mid")  setBandGain(5, value);   // 1kHz
         else if (param == "high") setBandGain(9, value);
@@ -88,9 +90,11 @@ namespace PCore {
             else                          coeff_[b].peaking(w, Q, gain);
         }
 
-        for (ChannelState& st : channels_)
+        for (ChannelState& st : channels_) {
             for (int b = 0; b < NUM_BANDS; ++b)
                 st.bands[b].c = coeff_[b];
+            st.peak.c.peaking(dsp::omega(std::min(peakHz_, nyquist), sampleRate_), 0.9f, dsp::dbToLevel(peakDb_));
+        }
     }
 
     void Eq::process(const float* const* in, float* const* out, unsigned long frames) {
@@ -109,7 +113,7 @@ namespace PCore {
                 float y = inp[i];
                 for (int b = 0; b < NUM_BANDS; ++b)
                     y = st.bands[b].step(y);
-                outp[i] = y;
+                outp[i] = st.peak.step(y);
             }
         }
     }

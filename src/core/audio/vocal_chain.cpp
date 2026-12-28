@@ -42,6 +42,68 @@ namespace PCore {
         "Digital", "Analog",
     };
 
+    // How each effect sounds when it is picked. Several share an engine, so every
+    // type sets all it uses. Keys are short: they must not allocate (see apply).
+    struct FxDefault { int type; const char* key; float value; };
+    static const FxDefault kFxDefaults[] = {
+        { VocalChain::FxChorus, "lfo_rate_hz", 0.8f }, { VocalChain::FxChorus, "depth_ms", 6.0f },
+        { VocalChain::FxChorus, "base_delay_ms", 15.0f }, { VocalChain::FxChorus, "mix", 0.4f },
+        // all wet, so only the pitch wobble is heard
+        { VocalChain::FxVibrato, "lfo_rate_hz", 5.0f }, { VocalChain::FxVibrato, "depth_ms", 2.0f },
+        { VocalChain::FxVibrato, "base_delay_ms", 2.0f }, { VocalChain::FxVibrato, "mix", 1.0f },
+        // a slow, shallow second voice ~25ms behind
+        { VocalChain::FxDoubler, "lfo_rate_hz", 0.15f }, { VocalChain::FxDoubler, "depth_ms", 1.0f },
+        { VocalChain::FxDoubler, "base_delay_ms", 25.0f }, { VocalChain::FxDoubler, "mix", 0.5f },
+
+        { VocalChain::FxFlanger, "rate", 0.5f }, { VocalChain::FxFlanger, "delay", 2.0f },
+        { VocalChain::FxFlanger, "depth", 0.7f }, { VocalChain::FxFlanger, "feedback", 0.5f },
+        { VocalChain::FxFlanger, "mix", 0.5f },
+
+        { VocalChain::FxPhaser, "rate", 0.5f }, { VocalChain::FxPhaser, "freq", 1000.0f },
+        { VocalChain::FxPhaser, "octaves", 1.0f }, { VocalChain::FxPhaser, "q", 0.7f },
+        { VocalChain::FxPhaser, "feedback", 0.5f }, { VocalChain::FxPhaser, "mix", 1.0f },
+
+        { VocalChain::FxTremolo, "rate", 5.0f }, { VocalChain::FxTremolo, "depth", 0.7f },
+        { VocalChain::FxTremolo, "waveform", 0.0f },   // sine
+        // square tremolo at full depth: the voice chops
+        { VocalChain::FxStrobe, "rate", 8.0f }, { VocalChain::FxStrobe, "depth", 1.0f },
+        { VocalChain::FxStrobe, "waveform", 2.0f },    // square
+
+        { VocalChain::FxEnvelope, "min_hz", 250.0f }, { VocalChain::FxEnvelope, "max_hz", 3000.0f },
+        { VocalChain::FxEnvelope, "sensitivity", 6.0f }, { VocalChain::FxEnvelope, "q", 2.0f },
+        { VocalChain::FxEnvelope, "attack", 8.0f }, { VocalChain::FxEnvelope, "release", 120.0f },
+        { VocalChain::FxEnvelope, "mix", 1.0f },
+
+        { VocalChain::FxPixelator, "bits", 6.0f }, { VocalChain::FxPixelator, "downsample", 8.0f },
+        { VocalChain::FxPixelator, "mix", 1.0f },
+
+        // ~15 cents, blended, to thicken without a pitch jump
+        { VocalChain::FxDetune, "semitones", 0.15f }, { VocalChain::FxDetune, "mix", 0.5f },
+        { VocalChain::FxPitch, "semitones", -12.0f }, { VocalChain::FxPitch, "mix", 0.5f },
+        { VocalChain::FxWhammy, "mix", 1.0f },
+    };
+
+    const std::vector<VocalChain::PedalTarget>& VocalChain::pedalTargets() {
+        // Presets store the position in this list: only ever add at the end.
+        static const std::vector<PedalTarget> targets = {
+            { "Off", "", 0, 0 },
+            { "Volume", "out.pedal", 0, 1 },
+            { "Input Gain", "in.level", -24, 24 },
+            { "Voice Drive", "voice.drive", 0, 40 },
+            { "Voice Tone", "voice.tone", 1000, 16000 },
+            { "Voice Mix", "voice.mix", 0, 1 },
+            { "Midrange", "eq.peak_db", -20, 20 },
+            { "Mid Freq", "eq.peak_hz", 200, 5000 },
+            { "FX Mix", "fx.mix", 0, 1 },
+            { "Delay Time", "delay.time_ms", 0, 1000 },
+            { "Delay Fdbk", "delay.feedback", 0, 1 },
+            { "Delay Level", "delay.mix", 0, 1 },
+            { "Rev Decay", "reverb.decay", 0, 0.99f },
+            { "Rev Level", "reverb.mix", 0, 1 },
+        };
+        return targets;
+    }
+
     const char* VocalChain::fxName(int type) {
         return kFxNames[std::clamp(type, 0, FxTypeCount - 1)];
     }
@@ -115,7 +177,7 @@ namespace PCore {
             for (int c = 0; c < outChans_; ++c) {
                 if (!out[c]) continue;
                 for (unsigned long i = 0; i < n; ++i)
-                    out[c][done + i] = a[i] * outLevel_;
+                    out[c][done + i] = a[i] * outLevel_ * pedalGain_;
             }
             done += n;
         }
@@ -123,7 +185,7 @@ namespace PCore {
 
     bool VocalChain::known(const std::string& path) {
         static const char* const kBlocks[] = {
-            "in.", "out.", "comp.", "voice.", "eq.", "gate.", "fx.", "delay.", "reverb.",
+            "in.", "out.", "comp.", "voice.", "eq.", "gate.", "fx.", "delay.", "reverb.", "expr.",
         };
         if (path.size() >= sizeof(ParamChange::path)) return false;
         for (const char* b : kBlocks) {
@@ -137,10 +199,9 @@ namespace PCore {
     bool VocalChain::set(const std::string& path, float value) {
         if (!known(path)) return false;
 
-        ParamChange change {};
-        std::memcpy(change.path, path.c_str(), path.size() + 1);
-        change.value = value;
-        if (!queue_.push(change)) return false;
+        // A pedal slot about to change lets go of what it was moving
+        if (path.compare(0, 6, "expr.p") == 0 && path.size() == 7 && !releasePedal(path[6] - '0')) return false;
+        if (!push(path, value)) return false;
 
         // A new type loads its own settings, so the old type's knob tweaks no
         // longer describe what is running. Forget them.
@@ -156,7 +217,60 @@ namespace PCore {
         }
 
         values_[path] = value;
+
+        // Show what the type set, so the knobs start from what is heard
+        const int type = static_cast<int>(std::lround(value));
+        if (path == "voice.type") {
+            for (const char* key : { "drive", "level", "tone" })
+                values_[std::string("voice.") + key] = Voice::typeDefault(type, key);
+        } else if (path == "fx.type") {
+            for (const FxDefault& d : kFxDefaults)
+                if (d.type == std::clamp(type, 0, FxTypeCount - 1)) values_[std::string("fx.") + d.key] = d.value;
+        }
         return true;
+    }
+
+    bool VocalChain::push(const std::string& path, float value) {
+        ParamChange change {};
+        std::memcpy(change.path, path.c_str(), path.size() + 1);
+        change.value = value;
+        return queue_.push(change);
+    }
+
+    // The target of a pedal slot, or nullptr when it is off.
+    static const VocalChain::PedalTarget* pedalTarget(float value) {
+        const auto& targets = VocalChain::pedalTargets();
+        const long i = std::lround(value);
+        return i > 0 && i < static_cast<long>(targets.size()) ? &targets[i] : nullptr;
+    }
+
+    // Puts a slot's parameter back where the preset has it.
+    bool VocalChain::releasePedal(int slot) {
+        const PedalTarget* t = pedalTarget(get("expr.p" + std::to_string(slot)));
+        if (!t) return true;
+        const float value = get(t->path, std::strcmp(t->path, "out.pedal") == 0 ? 1.0f : NAN);
+        return std::isnan(value) || push(t->path, value);
+    }
+
+    bool VocalChain::whammyActive() const {
+        return get("fx.on") >= 0.5f && std::lround(get("fx.type")) == FxWhammy;
+    }
+
+    bool VocalChain::setPedal(float position) {
+        position = std::clamp(position, 0.0f, 1.0f);
+        const bool whammy = whammyActive();
+        bool ok = true;
+        if (whammy) ok = push("out.pedal", 1.0f) && set("fx.pedal", position);
+
+        for (int slot = 1; slot <= kPedalSlots; ++slot) {
+            const std::string n = std::to_string(slot);
+            const PedalTarget* t = pedalTarget(get("expr.p" + n));
+            if (!t || (whammy && std::strcmp(t->path, "out.pedal") == 0)) continue;
+
+            const float at = dsp::lerp(position, get("expr.min" + n, 0.0f), get("expr.max" + n, 1.0f));
+            ok = push(t->path, dsp::lerp(std::clamp(at, 0.0f, 1.0f), t->lo, t->hi)) && ok;
+        }
+        return ok;
     }
 
     float VocalChain::get(const std::string& path, float fallback) const {
@@ -177,7 +291,7 @@ namespace PCore {
 
         // Types first: selecting a type loads its recipe, which the preset's
         // own knob values must then be allowed to override.
-        bool ok = true;
+        bool ok = push("out.pedal", 1.0f);
         for (const auto& kv : merged)
             if (isTypeKey(kv.first)) ok = set(kv.first, kv.second) && ok;
         for (const auto& kv : merged)
@@ -218,6 +332,10 @@ namespace PCore {
         }
         else if (block == "out") {
             if (key == "level") outLevel_ = dsp::dbToLevel(std::clamp(v, -24.0f, 24.0f));
+            else if (key == "pedal") {
+                const float p = std::clamp(v, 0.0f, 1.0f);
+                pedalGain_ = p * p;   // roughly how loudness is heard; silent at the heel
+            }
         }
         else if (block == "comp") {
             comp_.setParameters(key, v);
@@ -258,79 +376,9 @@ namespace PCore {
 
         // Selecting a type loads that type's settings onto its engine; any
         // fx.* values the preset carries are applied on top afterwards.
-        switch (fxType_) {
-        case FxChorus:
-            chorus_.setParameters("lfo_rate_hz", 0.8f);
-            chorus_.setParameters("depth_ms", 6.0f);
-            chorus_.setParameters("base_delay_ms", 15.0f);
-            chorus_.setParameters("mix", 0.4f);
-            break;
-        case FxVibrato:     // all wet, so only the pitch wobble is heard
-            chorus_.setParameters("lfo_rate_hz", 5.0f);
-            chorus_.setParameters("depth_ms", 2.0f);
-            chorus_.setParameters("base_delay_ms", 2.0f);
-            chorus_.setParameters("mix", 1.0f);
-            break;
-        case FxDoubler:     // a slow, shallow second voice ~25ms behind
-            chorus_.setParameters("lfo_rate_hz", 0.15f);
-            chorus_.setParameters("depth_ms", 1.0f);
-            chorus_.setParameters("base_delay_ms", 25.0f);
-            chorus_.setParameters("mix", 0.5f);
-            break;
-        case FxFlanger:
-            flanger_.setParameters("rate", 0.5f);
-            flanger_.setParameters("delay", 2.0f);
-            flanger_.setParameters("depth", 0.7f);
-            flanger_.setParameters("feedback", 0.5f);
-            flanger_.setParameters("mix", 0.5f);
-            break;
-        case FxPhaser:
-            phaser_.setParameters("rate", 0.5f);
-            phaser_.setParameters("freq", 1000.0f);
-            phaser_.setParameters("octaves", 1.0f);
-            phaser_.setParameters("q", 0.7f);
-            phaser_.setParameters("feedback", 0.5f);
-            phaser_.setParameters("mix", 1.0f);
-            break;
-        case FxTremolo:
-            tremolo_.setParameters("rate", 5.0f);
-            tremolo_.setParameters("depth", 0.7f);
-            tremolo_.setParameters("waveform", 0.0f);   // sine
-            break;
-        case FxStrobe:      // square tremolo at full depth: the voice chops
-            tremolo_.setParameters("rate", 8.0f);
-            tremolo_.setParameters("depth", 1.0f);
-            tremolo_.setParameters("waveform", 2.0f);   // square
-            break;
-        case FxEnvelope:
-            envelope_.setParameters("min_hz", 250.0f);
-            envelope_.setParameters("max_hz", 3000.0f);
-            envelope_.setParameters("sensitivity", 6.0f);
-            envelope_.setParameters("q", 2.0f);
-            envelope_.setParameters("attack", 8.0f);
-            envelope_.setParameters("release", 120.0f);
-            envelope_.setParameters("mix", 1.0f);
-            break;
-        case FxPixelator:
-            pixelator_.setParameters("bits", 6.0f);
-            pixelator_.setParameters("downsample", 8.0f);
-            pixelator_.setParameters("mix", 1.0f);
-            break;
-        case FxDetune:      // ~15 cents, blended, to thicken without a pitch jump
-            pitch_.setParameters("semitones", 0.15f);
-            pitch_.setParameters("mix", 0.5f);
-            break;
-        case FxPitch:
-            pitch_.setParameters("semitones", -12.0f);
-            pitch_.setParameters("mix", 0.5f);
-            break;
-        case FxWhammy:      // pitch follows fx.pedal, 0 .. +1 octave
-            pitch_.setParameters("octave", pedal_);
-            pitch_.setParameters("mix", 1.0f);
-            break;
-        default:
-            break;
-        }
+        for (const FxDefault& d : kFxDefaults)
+            if (d.type == fxType_) fxSet(d.key, d.value);
+        if (fxType_ == FxWhammy) pitch_.setParameters("octave", pedal_);   // 0 .. +1 octave
     }
 
     void VocalChain::fxSet(const std::string& key, float value) {

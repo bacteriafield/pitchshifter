@@ -49,6 +49,8 @@
 #define SYS_CONFIG_FILE             "pitchshifter.default.conf"
 #define DEFAULT_PRESET_FILE         "default_preset.wav"
 
+#define USER_PRESETS_FILE           "presets.txt"
+
 #define AUTOSAVE                    "autosave"
 
 #define UNTITLED_SONG               "untitled song"
