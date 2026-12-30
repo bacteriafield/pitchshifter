@@ -10,6 +10,9 @@
 #include <clocale>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -160,6 +163,35 @@ int main() {
         chain.loadPreset(Preset{ "Pedal", {} });
         check(level() == 0.25f, "another preset starts clean");
     }
+
+#if !defined(_WIN32)
+    // User presets live in the documents folder; ones saved by older versions still load
+    {
+        namespace fs = std::filesystem;
+        const fs::path home = fs::absolute("mix_check_home");
+        fs::remove_all(home);
+        for (const char* name : { "PITCHSHIFTER_DATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME" }) unsetenv(name);
+        setenv("HOME", home.c_str(), 1);
+        check(PresetBank::userFile() == (home / "Documents/pitchshifter/presets/presets.txt").string(),
+              "user presets go to the documents folder");
+#if defined(__APPLE__)
+        const fs::path old = home / "Library/Application Support/PitchShifter";
+#else
+        const fs::path old = home / ".local/share/pitchshifter";
+        fs::create_directories(home / ".config");
+        std::ofstream(home / ".config/user-dirs.dirs") << "# comment\nXDG_DOCUMENTS_DIR=\"$HOME/Documentos\"\n";
+        check(PresetBank::userFile() == (home / "Documentos/pitchshifter/presets/presets.txt").string(),
+              "whatever its name is in the user's language");
+#endif
+        fs::create_directories(old);
+        std::ofstream(old / "presets.txt") << "[Old]\ndelay.on=1\n";
+        PresetBank bank, again;
+        check(bank.loadUser() && bank.user().size() == 1 && bank.user()[0].name == "Old", "presets from older versions load");
+        check(bank.store(Preset{ "New", {} }) && bank.saveUser() && fs::exists(PresetBank::userFile())
+              && again.loadUser() && again.user().size() == 2, "and are saved to the new folder");
+        fs::remove_all(home);
+    }
+#endif
 
     std::printf(failures ? "mix check FAILED (%d)\n" : "mix check OK\n", failures);
     return failures != 0;

@@ -65,7 +65,8 @@ namespace PCore {
         bool store(const Preset& preset, std::string* err = nullptr);
 
         // The user presets' own file, the same wherever the program runs from:
-        // $PITCHSHIFTER_DATA, or the system's folder for application data.
+        // $PITCHSHIFTER_DATA, or pitchshifter/presets in the user's documents
+        // (on Windows, the folder for application data).
         static std::string userFile();
         bool loadUser(std::string* err = nullptr);   // true when there is none yet
         bool saveUser(std::string* err = nullptr) const { return save(userFile(), err); }
